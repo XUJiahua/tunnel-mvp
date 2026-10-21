@@ -80,7 +80,7 @@ test.beforeAll(async () => {
       publicURL: url,
       accessURL: "http://apps.localhost:26880",
       dataDir: resolve(dir, "data"),
-      storage: process.env.TUNNEL_TEST_STORAGE || "json",
+      storage: process.env.TUNNEL_TEST_STORAGE || "sqlite",
     }),
   );
   start();

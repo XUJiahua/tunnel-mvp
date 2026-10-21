@@ -40,7 +40,7 @@ test.beforeAll(async () => {
       publicURL: url,
       accessURL: "http://apps.localhost:25880",
       dataDir: resolve(dir, "data"),
-      storage: process.env.TUNNEL_TEST_STORAGE || "json",
+      storage: process.env.TUNNEL_TEST_STORAGE || "sqlite",
     }),
   );
   server = start(["server", "-c", resolve(dir, "server.json")], {
@@ -73,7 +73,7 @@ test.afterAll(async () => {
   if (dir) rmSync(dir, { recursive: true, force: true });
 });
 
-test("business health history survives verified offline archive and cross-backend restore", async ({
+test("business health history survives verified offline archive and restore", async ({
   page,
   browser,
 }) => {
@@ -207,8 +207,7 @@ test("business health history survives verified offline archive and cross-backen
     cli(["storage", "validate-operations", "--input", bad], false);
     const restoredConfig = resolve(dir, "restored.json"),
       restored = resolve(dir, "restored"),
-      targetStorage =
-        process.env.TUNNEL_TEST_STORAGE === "sqlite" ? "json" : "sqlite";
+      targetStorage = "sqlite";
     writeFileSync(
       restoredConfig,
       JSON.stringify({

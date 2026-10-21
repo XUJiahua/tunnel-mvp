@@ -16,7 +16,7 @@ func TestSQLiteSparseUpdatePreservesUnchangedRows(t *testing.T) {
 		s.Users = append(s.Users, u)
 	}
 	r := mustOpen(t, t.TempDir(), SQLite, s)
-	db := r.disk.(*sqliteBackend).db
+	db := r.disk.db
 	if _, e := db.Exec("CREATE TABLE write_log(table_name TEXT,row_id TEXT,operation TEXT)"); e != nil {
 		t.Fatal(e)
 	}
@@ -74,7 +74,7 @@ func TestSQLiteAtomicSwapsReorderAndReferenceDeletion(t *testing.T) {
 		t.Fatal(e)
 	}
 	wanted := r.Snapshot()
-	got, e := r.disk.(*sqliteBackend).load()
+	got, e := r.disk.load()
 	if e != nil || !reflect.DeepEqual(wanted, got) {
 		t.Fatal("swapped rows did not roundtrip", e)
 	}
@@ -87,28 +87,28 @@ func TestSQLiteAtomicSwapsReorderAndReferenceDeletion(t *testing.T) {
 	}); e != nil {
 		t.Fatal(e)
 	}
-	got, e = r.disk.(*sqliteBackend).load()
+	got, e = r.disk.load()
 	if e != nil || !reflect.DeepEqual(r.Snapshot(), got) {
 		t.Fatal("parent/reference removal failed", e)
 	}
 }
 func TestSQLiteDeltaCacheRetainedAfterFailure(t *testing.T) {
 	r := mustOpen(t, t.TempDir(), SQLite, sample(t))
-	db := r.disk.(*sqliteBackend).db
+	db := r.disk.db
 	before := r.Snapshot()
 	db.Exec("CREATE TRIGGER reject_delta BEFORE INSERT ON sites BEGIN SELECT RAISE(ABORT,'injected failure'); END")
 	if e := r.Update(func(next *State) error { next.Sites[0].Name = "rejected"; return nil }); e == nil {
 		t.Fatal("injected transaction succeeded")
 	}
 	wantRows, _ := stateRows(before)
-	if !reflect.DeepEqual(r.disk.(*sqliteBackend).rows, wantRows) || !reflect.DeepEqual(r.disk.(*sqliteBackend).grants, grantRows(before.Users)) {
+	if !reflect.DeepEqual(r.disk.rows, wantRows) || !reflect.DeepEqual(r.disk.grants, grantRows(before.Users)) {
 		t.Fatal("failed transaction advanced delta cache")
 	}
 	db.Exec("DROP TRIGGER reject_delta")
 	if e := r.Update(func(next *State) error { next.Sites[0].Name = "committed"; return nil }); e != nil {
 		t.Fatal(e)
 	}
-	got, e := r.disk.(*sqliteBackend).load()
+	got, e := r.disk.load()
 	if e != nil || !reflect.DeepEqual(r.Snapshot(), got) {
 		t.Fatal("retry after rollback lost changes", e)
 	}
@@ -125,7 +125,7 @@ func TestSQLiteDeltaCacheDoesNotAliasRetainedCallback(t *testing.T) {
 	if e := r.Update(func(next *State) error { next.Sites[0].Name = "next committed update"; return nil }); e != nil {
 		t.Fatal(e)
 	}
-	got, e := r.disk.(*sqliteBackend).load()
+	got, e := r.disk.load()
 	if e != nil || !reflect.DeepEqual(got, r.Snapshot()) || got.Users[1].ServiceIDs[0] != "metrics" {
 		t.Fatal("retained callback corrupted delta cache", e)
 	}

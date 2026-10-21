@@ -2,7 +2,7 @@
 
 ## 升级和旧资源
 
-停止 Server 并按 [存储手册](storage-operations.md)备份；SQLite 会事务升级到 schema v4，旧用户/站点/应用保留在默认组织。JSON 旧文件可直接读取；新字段在下一次写入保存。默认组织不删除。需要回滚时恢复旧二进制和升级前数据，不用旧程序覆盖新格式。
+停止 Server 并按 [存储手册](storage-operations.md)备份；SQLite 会事务升级到 schema v4，旧用户/站点/应用保留在默认组织。默认组织不删除。需要回滚时恢复旧二进制和升级前数据，不用旧程序覆盖新格式。
 
 用户名和 OIDC 身份全局唯一；成员只有一个组织。全局管理员独立管理整个控制面，不属于命名组织。原成员无需改账号或重新授权；Server 重启仍要求重新登录。
 
@@ -29,4 +29,4 @@
 
 遇到 403 先检查当前角色能力，遇到资源不存在检查组织归属。应用编辑能力不等于应用访问，“打开”禁用时补应用授权后重新进入。跨组织资源 ID 即使可猜到也不能读取、诊断、修改或授权。邀请链接接受后创建在邀请所属组织，不能携带角色字段提升管理权。
 
-验收用 JSON/SQLite 分别运行 `make test` 和构建后的 `pnpm --dir web run test:e2e`。真实 IdP 验收还需按 [会话手册](session-operations.md)配置 KEYCLOAK_HOME/Java 21；普通浏览器任务跳过该项不代表完成真实 IdP 验证。
+验收用 SQLite 分别运行 `make test` 和构建后的 `pnpm --dir web run test:e2e`。真实 IdP 验收还需按 [会话手册](session-operations.md)配置 KEYCLOAK_HOME/Java 21；普通浏览器任务跳过该项不代表完成真实 IdP 验证。

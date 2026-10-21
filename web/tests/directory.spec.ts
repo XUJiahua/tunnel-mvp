@@ -12,7 +12,7 @@ test.beforeAll(async () => {
   dir = mkdtempSync(resolve(tmpdir(), "tunnel-directory-e2e-"));
   writeFileSync(resolve(dir, "server.json"), JSON.stringify({
     listen: "127.0.0.1:32080", publicURL: url, accessURL: "http://apps.localhost:32080",
-    dataDir: resolve(dir, "data"), storage: process.env.TUNNEL_TEST_STORAGE || "json",
+    dataDir: resolve(dir, "data"), storage: process.env.TUNNEL_TEST_STORAGE || "sqlite",
   }));
   server = spawn(resolve(root, "bin/tunnel"), ["server", "-c", resolve(dir, "server.json")], {
     env: { ...process.env, TUNNEL_ADMIN_PASSWORD: password }, stdio: "ignore",

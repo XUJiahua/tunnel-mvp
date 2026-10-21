@@ -1,10 +1,10 @@
 # tunnel 操作手册
 
-本手册随代码更新。状态后端选择、JSON → SQLite 迁移及可移植备份见 [存储操作手册](storage-operations.md)。快速部署仍见 [README](../README.md)，设计语义见 [管理与运行设计](design/operations-and-access.md)，后续功能见 [路线图](roadmap.md)。
+本手册随代码更新。状态后端选择、SQLite → PostgreSQL 迁移及可移植备份见 [存储操作手册](storage-operations.md)。快速部署仍见 [README](../README.md)，设计语义见 [管理与运行设计](design/operations-and-access.md)，后续功能见 [路线图](roadmap.md)。
 
 ## 1. 从 v0.1.1 升级
 
-按 [v0.1.1 专项升级与恢复](upgrade-v0.1.1.md) 操作。v0.1.1 只有 JSON，且没有 storage 命令或目录锁；必须先停机并备份整个旧目录及配置。当前版本授权 schema/backup v11、monitor schema v3；已有 SQLite 的升级另见 [存储手册](storage-operations.md)。
+当前版本不支持旧 JSON 部署或 v0.1.1 数据升级。当前版本授权 schema/backup v11、monitor schema v3；已有 SQLite 的升级另见 [存储手册](storage-operations.md)。
 
 Server 重启清空设备会话和票据，旧 Agent 可通过兼容站点令牌重连。先验收原入口，再逐台迁移独立 Agent 凭据。回退必须恢复旧二进制、旧配置和升级前完整目录，不能把新格式数据交给旧程序。当前仍为单控制面，不支持共享目录。
 

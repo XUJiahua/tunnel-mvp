@@ -8,7 +8,7 @@
 | --- | --- |
 | `python3 scripts/preview.py up` | 分配空闲槽位，构建并启动；活 worker 复用，不自动更新源码 |
 | `up --slot 0` | 指定槽位，支持 0–3；已占用时拒绝 |
-| `up --local --storage json` | 首次分配时选择本地 HTTP 与 JSON；默认公开 HTTPS、SQLite |
+| `up --local` | 首次分配时选择本地 HTTP；默认公开 HTTPS，存储统一使用 SQLite |
 | `refresh` | 停止、重新构建、启动，保留槽位、合成账号和业务数据 |
 | `publish` | 将当前 worktree 本地预览切换为公网 HTTPS，停止并重建，保留槽位、账号和应用 ID；已是公网时重新构建 |
 | `status` / `status --all` | 检查源码、构建、进程、本地及公网身份 |

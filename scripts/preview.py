@@ -86,7 +86,6 @@ def main():
     parser.add_argument("--slot", type=int, choices=PREVIEW_SLOTS)
     parser.add_argument("--main", action="store_true", help="Manage the independent main-version binding")
     parser.add_argument("--local", action="store_true", help="Use localhost without public DNS/TLS")
-    parser.add_argument("--storage", choices=["json", "sqlite"], default=None)
     parser.add_argument("--wait", type=int, default=300, help="Seconds to wait; worker persists after timeout")
     parser.add_argument("--if-exists", action="store_true")
     parser.add_argument("--all", action="store_true", help="With status, inspect every binding")
@@ -94,8 +93,8 @@ def main():
     args = parser.parse_args()
     if args.main and (args.slot is not None or args.local):
         parser.error("--main cannot be combined with --slot or --local")
-    if args.command == "publish" and (args.main or args.local or args.slot is not None or args.storage is not None):
-        parser.error("publish uses the existing worktree binding; omit --main, --local, --slot and --storage")
+    if args.command == "publish" and (args.main or args.local or args.slot is not None):
+        parser.error("publish uses the existing worktree binding; omit --main, --local and --slot")
     if args.wait < 0:
         parser.error("--wait must be nonnegative")
     home = private_dir(state_home())
@@ -132,9 +131,7 @@ def main():
                 raise ValueError("No preview bound to this checkout; run up first")
             if args.main and (git(root, "branch", "--show-current") != "main" or git(root, "status", "--porcelain")):
                 raise ValueError("Main preview requires a clean checkout on branch main")
-            if binding and args.storage is not None and binding["storage"] != args.storage:
-                raise ValueError("Storage is immutable for a binding; use a new isolated preview")
-            binding = allocate(home, root, args.main, args.slot, args.local, args.storage or "sqlite")
+            binding = allocate(home, root, args.main, args.slot, args.local)
             running = process_alive(read_json(Path(binding["runtime"]) / "worker.json", {}))
             if args.command == "publish":
                 binding = publish(home, binding)

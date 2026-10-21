@@ -12,7 +12,7 @@ import (
 )
 
 func TestResourceQueriesCommittedValues(t *testing.T) {
-	for _, kind := range []string{JSON, SQLite} {
+	for _, kind := range []string{SQLite} {
 		t.Run(kind, func(t *testing.T) {
 			initial := sample(t)
 			initial.Services[0].CustomDomain = "platform.example.com"
@@ -77,7 +77,7 @@ func TestResourceQueriesCommittedValues(t *testing.T) {
 
 func TestResourceQueriesSQLiteRollbackAndFailure(t *testing.T) {
 	s := mustOpen(t, t.TempDir(), SQLite, sample(t))
-	b := s.disk.(*sqliteBackend)
+	b := s.disk
 	if _, err := b.db.Exec(`CREATE TRIGGER reject_resource BEFORE INSERT ON services WHEN NEW.name='rejected' BEGIN SELECT RAISE(ABORT,'test durable failure'); END`); err != nil {
 		t.Fatal(err)
 	}
@@ -102,12 +102,12 @@ func TestResourceQueriesSQLiteDomainIndexUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.disk.(*sqliteBackend).db.Exec("DROP INDEX services_custom_domain"); err != nil {
+	if _, err = s.disk.db.Exec("DROP INDEX services_custom_domain"); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
 	s = mustOpen(t, dir, SQLite, State{})
-	b := s.disk.(*sqliteBackend)
+	b := s.disk
 	rows, err := b.db.Query("EXPLAIN QUERY PLAN SELECT id FROM services WHERE custom_domain=? AND custom_domain!=''", "demo.example.com")
 	if err != nil {
 		t.Fatal(err)
@@ -128,7 +128,7 @@ func TestResourceQueriesSQLiteDomainIndexUpgrade(t *testing.T) {
 }
 
 func TestResourceQueriesConcurrentUpdates(t *testing.T) {
-	for _, kind := range []string{JSON, SQLite} {
+	for _, kind := range []string{SQLite} {
 		t.Run(kind, func(t *testing.T) {
 			s := mustOpen(t, t.TempDir(), kind, sample(t))
 			var wg sync.WaitGroup

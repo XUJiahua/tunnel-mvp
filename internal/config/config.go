@@ -124,10 +124,10 @@ func (s *Server) Validate() error {
 		}
 	}
 	if s.Storage == "" {
-		s.Storage = "json"
+		s.Storage = "sqlite"
 	}
-	if s.Storage != "json" && s.Storage != "sqlite" && s.Storage != "postgres" {
-		return fmt.Errorf("storage must be json, sqlite or postgres")
+	if s.Storage != "sqlite" && s.Storage != "postgres" {
+		return fmt.Errorf("storage must be sqlite or postgres")
 	}
 	if err := s.Cluster.validate(s.Storage); err != nil {
 		return err

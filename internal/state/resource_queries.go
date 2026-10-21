@@ -22,19 +22,11 @@ func (s *Store) SiteByID(id string) (Site, bool, error) {
 	if s.closed {
 		return Site{}, false, fmt.Errorf("state store is closed")
 	}
-	if b, ok := s.disk.(*sqliteBackend); ok {
-		v, found, err := b.siteByID(id)
-		if err != nil {
-			s.queryReadFailures.Add(1)
-		}
-		return v, found, err
+	v, found, err := s.disk.siteByID(id)
+	if err != nil {
+		s.queryReadFailures.Add(1)
 	}
-	for _, v := range s.state.Sites {
-		if v.ID == id {
-			return v, true, nil
-		}
-	}
-	return Site{}, false, nil
+	return v, found, err
 }
 func (s *Store) ServiceByID(id string) (Service, bool, error) {
 	return s.readService(id, false)
@@ -51,19 +43,11 @@ func (s *Store) readService(key string, domain bool) (Service, bool, error) {
 	if key == "" {
 		return Service{}, false, nil
 	}
-	if b, ok := s.disk.(*sqliteBackend); ok {
-		v, found, err := b.serviceByKey(key, domain)
-		if err != nil {
-			s.queryReadFailures.Add(1)
-		}
-		return v, found, err
+	v, found, err := s.disk.serviceByKey(key, domain)
+	if err != nil {
+		s.queryReadFailures.Add(1)
 	}
-	for _, v := range s.state.Services {
-		if !domain && v.ID == key || domain && v.CustomDomain == key {
-			return v, true, nil
-		}
-	}
-	return Service{}, false, nil
+	return v, found, err
 }
 func (b *sqliteBackend) siteByID(id string) (Site, bool, error) {
 	var v Site

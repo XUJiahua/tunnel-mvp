@@ -1,6 +1,6 @@
 # 单实例交付基线与阶段门槛
 
-记录日期：2026-10-20。应用行为基线为 #22 的 commit `70023e9edba70d751f04682aeca02f85c18ba99d`；本批增加文档收敛和真实旧版升级演练。本文不是发布公告。
+记录日期：2026-10-20。应用行为基线为 #22 的 commit `70023e9edba70d751f04682aeca02f85c18ba99d`；历史批次包含真实旧版升级演练；当前版本已移除 JSON 后端和该数据升级门禁。本文不是发布公告。
 
 ## 发布与开发状态
 
@@ -14,22 +14,22 @@
 
 以上是记录时状态；后续合并或发布必须更新本表，不能把旧状态描述当成实时查询结果。#1–#22 的逐层审阅记录保留；不得只根据 #22 的 diff 判断完整版本内容。
 
-当前授权 schema/backup v10，接受旧 backup v1–v9；monitor schema v3 独立维护。GoReleaser 固定 2.17.1。JSON 默认、SQLite 可选且保持单活；PostgreSQL schema v3 可显式启用 HA-3 集群，会话/票据共享。HA-4 独立观测扩展 v1、聚合/排空及真实混合版本升级与新库配对恢复已通过 PR #31 最终 CI。六平台快照已验证，尚未发布正式版本。
+当前授权 schema/backup v11，接受旧 backup v1–v10；monitor schema v3 独立维护。GoReleaser 固定 2.17.1。SQLite 默认且保持单活；PostgreSQL schema v3 可显式启用 HA-3 集群，会话/票据共享。HA-4 独立观测扩展 v1、聚合/排空及真实混合版本升级与新库配对恢复已通过 PR #31 最终 CI。六平台快照已验证，尚未发布正式版本。
 
 ## 阶段一：收敛
 
 - 统一 README、升级/存储/OIDC/监控/审计手册与当前实现。
 - 将 [验收矩阵](e2e-acceptance.md)推进到 #22，保留 commit、CI 和测试边界。
-- 使用官方 v0.1.1 Server/Agent 创建真实数据，验证 JSON/SQLite、原授权/凭据、跨后端配对恢复和原版本回退；见 [操作步骤](upgrade-v0.1.1.md)。
-- 发布内容门禁包含新文档；升级门禁失败阻止进入候选交付。
+- 当前版本不支持 JSON 后端及 v0.1.1 数据升级；验证 SQLite 重启、原授权/凭据、真实 Agent 重连与配对备份恢复，PostgreSQL 交叉恢复走独立专项。
+- 发布内容门禁包含当前文档；构建、备份恢复与权限验收失败阻止进入候选交付。
 
 ## 阶段二：单实例候选
 
-目标版本建议 v0.2.0，尚未创建标签。保留父 PR 的审阅记录，在最终整合提交验证：make build/test、JSON/SQLite 浏览器、原生 Keycloak 两后端、真实旧版升级、六平台快照完整性。准确记录提交、二进制版本及 SHA-256，不移动已有标签。
+目标版本建议 v0.2.0，尚未创建标签。保留父 PR 的审阅记录，在最终整合提交验证：make build/test、SQLite 浏览器、SQLite 原生 Keycloak、PostgreSQL 专项、六平台快照完整性。准确记录提交、二进制版本及 SHA-256，不移动已有标签。
 
 发布工作流通过全部门禁后，校验公开附件与本地候选一致；先检查草稿再公开。下载包应在新目录完成最小启动/访问验收。代码整合、候选验证和正式公开发布分别记录结果，未执行的步骤不得标记完成。
 
-面向 main、分支名为 `release/vX.Y.Z-rc.N` 的整合 PR，在完整 verify、六平台编译、双后端原生 Keycloak 通过后运行 candidate-packages。任务只创建本地标签，以准确 head commit 生成候选包；不推送远端标签、不公开 Release。校验六包完整性并对实际解压的 Linux 包执行旧版升级，最后上传包/checksums/升级报告到同次 Actions 的 candidate artifact（保留 14 天）。通过该 artifact 下载候选，核对 tunnel version 的 commit 与 PR head 一致；macOS/Windows 包仍只是构建产物，实机未验收。
+面向 main、分支名为 `release/vX.Y.Z-rc.N` 的整合 PR，在完整 verify、六平台编译、SQLite 原生 Keycloak 通过后运行 candidate-packages。任务只创建本地标签，以准确 head commit 生成候选包；不推送远端标签、不公开 Release。校验六包完整性，最后上传包/checksums到同次 Actions 的 candidate artifact（保留 14 天）。通过该 artifact 下载候选，核对 tunnel version 的 commit 与 PR head 一致；macOS/Windows 包仍只是构建产物，实机未验收。
 
 ## 阶段三：目标环境试运行
 

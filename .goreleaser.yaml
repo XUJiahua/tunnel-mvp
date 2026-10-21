@@ -41,8 +41,6 @@ archives:
       - CHANGELOG.md
       - examples/**
       - docs/**
-      - scripts/verify-upgrade.py
-      - scripts/verify-upgrade.sh
       - scripts/create-cluster-pki.sh
 
 checksum:

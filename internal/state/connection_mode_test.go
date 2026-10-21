@@ -7,7 +7,7 @@ import (
 )
 
 func TestConnectionModeStorageBackupAndV8Upgrade(t *testing.T) {
-	for _, kind := range []string{JSON, SQLite} {
+	for _, kind := range []string{SQLite} {
 		t.Run(kind, func(t *testing.T) {
 			s := sample(t)
 			s.Services[0].ConnectionMode = "session"
@@ -23,7 +23,7 @@ func TestConnectionModeStorageBackupAndV8Upgrade(t *testing.T) {
 			if _, e := Export(dir, kind, backup); e != nil {
 				t.Fatal(e)
 			}
-			for _, target := range []string{JSON, SQLite} {
+			for _, target := range []string{SQLite} {
 				dest := t.TempDir()
 				if _, e := Restore(dest, target, backup); e != nil {
 					t.Fatal(e)
@@ -38,7 +38,7 @@ func TestConnectionModeStorageBackupAndV8Upgrade(t *testing.T) {
 	s := sample(t)
 	r := mustOpen(t, dir, SQLite, s)
 	for _, q := range []string{"ALTER TABLE services DROP COLUMN connection_mode", "PRAGMA user_version=8"} {
-		if _, e := r.disk.(*sqliteBackend).db.Exec(q); e != nil {
+		if _, e := r.disk.db.Exec(q); e != nil {
 			t.Fatal(e)
 		}
 	}

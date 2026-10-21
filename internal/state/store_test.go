@@ -38,7 +38,7 @@ func mustOpen(t *testing.T, dir, kind string, s State) *Store {
 	return store
 }
 func TestRepositoryContract(t *testing.T) {
-	for _, kind := range []string{JSON, SQLite} {
+	for _, kind := range []string{SQLite} {
 		t.Run(kind, func(t *testing.T) {
 			dir := t.TempDir()
 			initial := sample(t)
@@ -107,7 +107,7 @@ func TestSQLiteCommitFailureRollsBackDiskAndMemory(t *testing.T) {
 	dir := t.TempDir()
 	original := sample(t)
 	s := mustOpen(t, dir, SQLite, original)
-	db := s.disk.(*sqliteBackend).db
+	db := s.disk.db
 	if _, err := db.Exec(`CREATE TRIGGER reject_write BEFORE INSERT ON sites BEGIN SELECT RAISE(ABORT,'injected failure'); END`); err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func TestSQLiteCommitFailureRollsBackDiskAndMemory(t *testing.T) {
 	if !reflect.DeepEqual(s.Snapshot(), original) {
 		t.Fatal("failed commit changed read model")
 	}
-	onDisk, err := s.disk.(*sqliteBackend).load()
+	onDisk, err := s.disk.load()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,27 +125,8 @@ func TestSQLiteCommitFailureRollsBackDiskAndMemory(t *testing.T) {
 		t.Fatal("transaction did not roll back deleted rows")
 	}
 }
-func TestJSONWriteFailureKeepsCommittedState(t *testing.T) {
-	dir := t.TempDir()
-	original := sample(t)
-	s := mustOpen(t, dir, JSON, original)
-	disk := s.disk.(*jsonBackend)
-	path := disk.path
-	disk.path = filepath.Join(dir, "missing", "state.json")
-	if err := s.Update(func(next *State) error { next.Sites[0].Name = "bad"; return nil }); err == nil {
-		t.Fatal("invalid path wrote successfully")
-	}
-	disk.path = path
-	if !reflect.DeepEqual(s.Snapshot(), original) {
-		t.Fatal("write failure changed memory")
-	}
-	onDisk, err := readLegacy(path)
-	if err != nil || !reflect.DeepEqual(onDisk, original) {
-		t.Fatal("write failure changed original file", err)
-	}
-}
 func TestConcurrentUpdatesAreSerialized(t *testing.T) {
-	for _, kind := range []string{JSON, SQLite} {
+	for _, kind := range []string{SQLite} {
 		t.Run(kind, func(t *testing.T) {
 			s := mustOpen(t, t.TempDir(), kind, sample(t))
 			var wg sync.WaitGroup
@@ -169,49 +150,9 @@ func TestConcurrentUpdatesAreSerialized(t *testing.T) {
 		})
 	}
 }
-func TestMigrationPreservesSourceAndAllGrants(t *testing.T) {
-	dir := t.TempDir()
-	s := mustOpen(t, dir, JSON, sample(t))
-	want := s.Snapshot()
-	if _, err := MigrateJSON(dir); err == nil {
-		t.Fatal("migration allowed while Server owns directory")
-	}
-	if err := s.Close(); err != nil {
-		t.Fatal(err)
-	}
-	original, err := os.ReadFile(filepath.Join(dir, "state.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	summary, err := MigrateJSON(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if summary.Storage != SQLite || summary.Users != 2 {
-		t.Fatal(summary)
-	}
-	raw, _ := os.ReadFile(filepath.Join(dir, "state.json"))
-	if string(raw) != string(original) {
-		t.Fatal("migration changed JSON source")
-	}
-	if _, err = MigrateJSON(dir); err == nil {
-		t.Fatal("migration overwrote SQLite")
-	}
-	if _, err = Open(dir, JSON, nil); err == nil {
-		t.Fatal("default JSON silently used stale source after migration")
-	}
-	migrated, err := Open(dir, SQLite, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer migrated.Close()
-	if !reflect.DeepEqual(migrated.Snapshot(), want) {
-		t.Fatal("migration changed IDs, credential hashes or grants")
-	}
-}
-func TestBackupRestoreAcrossBackends(t *testing.T) {
-	for _, from := range []string{JSON, SQLite} {
-		for _, to := range []string{JSON, SQLite} {
+func TestSQLiteBackupRestore(t *testing.T) {
+	for _, from := range []string{SQLite} {
+		for _, to := range []string{SQLite} {
 			t.Run(from+"-to-"+to, func(t *testing.T) {
 				dir := t.TempDir()
 				original := sample(t)
@@ -257,7 +198,7 @@ func TestBackupRestoreAcrossBackends(t *testing.T) {
 }
 func TestCorruptAndUnknownFormatsNeverInitializeOrRestore(t *testing.T) {
 	initial := sample(t)
-	for _, kind := range []string{JSON, SQLite} {
+	for _, kind := range []string{SQLite} {
 		t.Run(kind, func(t *testing.T) {
 			dir := t.TempDir()
 			name, _ := Filename(kind)
@@ -280,7 +221,7 @@ func TestCorruptAndUnknownFormatsNeverInitializeOrRestore(t *testing.T) {
 	}
 	dir := t.TempDir()
 	s := mustOpen(t, dir, SQLite, initial)
-	if _, err := s.disk.(*sqliteBackend).db.Exec("PRAGMA user_version=999"); err != nil {
+	if _, err := s.disk.db.Exec("PRAGMA user_version=999"); err != nil {
 		t.Fatal(err)
 	}
 	_ = s.Close()
@@ -288,10 +229,10 @@ func TestCorruptAndUnknownFormatsNeverInitializeOrRestore(t *testing.T) {
 		t.Fatal("future schema accepted", err)
 	}
 	source := t.TempDir()
-	j := mustOpen(t, source, JSON, initial)
+	j := mustOpen(t, source, SQLite, initial)
 	_ = j.Close()
 	path := filepath.Join(t.TempDir(), "backup.json")
-	if _, err := Export(source, JSON, path); err != nil {
+	if _, err := Export(source, SQLite, path); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := os.ReadFile(path)
@@ -340,7 +281,7 @@ func TestDirectoryLockHelper(t *testing.T) {
 	}
 }
 func TestDirectoryLockAcrossProcesses(t *testing.T) {
-	for _, kind := range []string{JSON, SQLite} {
+	for _, kind := range []string{SQLite} {
 		t.Run(kind, func(t *testing.T) {
 			dir := t.TempDir()
 			s := mustOpen(t, dir, kind, sample(t))
@@ -376,10 +317,10 @@ func TestDatabasePathsAndOrphanedSidecars(t *testing.T) {
 		t.Fatal("orphaned journal silently ignored")
 	}
 	source := t.TempDir()
-	sourceStore := mustOpen(t, source, JSON, sample(t))
+	sourceStore := mustOpen(t, source, SQLite, sample(t))
 	_ = sourceStore.Close()
 	backup := filepath.Join(t.TempDir(), "backup.json")
-	if _, err := Export(source, JSON, backup); err != nil {
+	if _, err := Export(source, SQLite, backup); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Restore(orphanDir, SQLite, backup); err == nil {
@@ -387,49 +328,5 @@ func TestDatabasePathsAndOrphanedSidecars(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(orphanDir, "state.db")); !os.IsNotExist(err) {
 		t.Fatal("restore published a database beside orphaned journal")
-	}
-	if _, err := Open(source, SQLite, nil); err == nil {
-		t.Fatal("SQLite initialized beside unmigrated JSON")
-	}
-}
-
-func TestLegacyJSONWithoutApplicationGrantField(t *testing.T) {
-	dir := t.TempDir()
-	old := sample(t)
-	old.Users[1].SiteIDs = []string{"site-a"}
-	old.Users[1].ServiceIDs = nil
-	raw, err := json.Marshal(old)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var legacy map[string]any
-	if err = json.Unmarshal(raw, &legacy); err != nil {
-		t.Fatal(err)
-	}
-	for _, user := range legacy["users"].([]any) {
-		delete(user.(map[string]any), "serviceIDs")
-	}
-	raw, err = json.MarshalIndent(legacy, "", "  ")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = os.WriteFile(filepath.Join(dir, "state.json"), raw, 0600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = MigrateJSON(dir); err != nil {
-		t.Fatal(err)
-	}
-	s, err := Open(dir, SQLite, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	reader := s.Snapshot().Users[1]
-	if len(reader.SiteIDs) != 1 || reader.SiteIDs[0] != "site-a" || reader.ServiceIDs == nil || len(reader.ServiceIDs) != 0 {
-		t.Fatal("legacy grant semantics changed")
-	}
-	original, _ := os.ReadFile(filepath.Join(dir, "state.json"))
-	if string(original) != string(raw) {
-		t.Fatal("legacy JSON was rewritten")
 	}
 }

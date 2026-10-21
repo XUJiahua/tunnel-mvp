@@ -15,7 +15,7 @@ func agentSample(t *testing.T) State {
 	return s
 }
 func TestAgentsPersistenceBackupAndV6Upgrade(t *testing.T) {
-	for _, kind := range []string{JSON, SQLite} {
+	for _, kind := range []string{SQLite} {
 		t.Run(kind, func(t *testing.T) {
 			s := agentSample(t)
 			dir := t.TempDir()
@@ -30,7 +30,7 @@ func TestAgentsPersistenceBackupAndV6Upgrade(t *testing.T) {
 			if _, e := Export(dir, kind, path); e != nil {
 				t.Fatal(e)
 			}
-			for _, target := range []string{JSON, SQLite} {
+			for _, target := range []string{SQLite} {
 				dest := t.TempDir()
 				if _, e := Restore(dest, target, path); e != nil {
 					t.Fatal(e)
@@ -45,7 +45,7 @@ func TestAgentsPersistenceBackupAndV6Upgrade(t *testing.T) {
 	s := sample(t)
 	r := mustOpen(t, dir, SQLite, s)
 	for _, q := range []string{"ALTER TABLE services DROP COLUMN connection_mode", "DROP TABLE agents", "ALTER TABLE sites DROP COLUMN legacy_disabled", "PRAGMA user_version=6"} {
-		if _, e := r.disk.(*sqliteBackend).db.Exec(q); e != nil {
+		if _, e := r.disk.db.Exec(q); e != nil {
 			t.Fatal(e)
 		}
 	}

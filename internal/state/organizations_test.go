@@ -21,7 +21,7 @@ func organizationSample(t *testing.T) State {
 	return s
 }
 func TestOrganizationPersistenceAndBackup(t *testing.T) {
-	for _, kind := range []string{JSON, SQLite} {
+	for _, kind := range []string{SQLite} {
 		t.Run(kind, func(t *testing.T) {
 			initial := organizationSample(t)
 			dir := t.TempDir()
@@ -36,7 +36,7 @@ func TestOrganizationPersistenceAndBackup(t *testing.T) {
 			if _, err := Export(dir, kind, backup); err != nil {
 				t.Fatal(err)
 			}
-			for _, target := range []string{JSON, SQLite} {
+			for _, target := range []string{SQLite} {
 				dest := t.TempDir()
 				if _, err := Restore(dest, target, backup); err != nil {
 					t.Fatal(err)
@@ -87,7 +87,7 @@ func TestSQLiteV3OrganizationUpgradeRollback(t *testing.T) {
 			initial := grouped(t)
 			dir := t.TempDir()
 			r := mustOpen(t, dir, SQLite, initial)
-			db := r.disk.(*sqliteBackend).db
+			db := r.disk.db
 			for _, sql := range []string{"ALTER TABLE services DROP COLUMN connection_mode", "DROP TABLE agents", "ALTER TABLE sites DROP COLUMN legacy_disabled", "ALTER TABLE services DROP COLUMN health_path", "ALTER TABLE services DROP COLUMN health_method", "ALTER TABLE services DROP COLUMN health_expected_status", "DROP INDEX IF EXISTS services_custom_domain", "ALTER TABLE services DROP COLUMN custom_domain", "DROP TABLE roles", "DROP TABLE organizations", "ALTER TABLE users DROP COLUMN organization_id", "ALTER TABLE users DROP COLUMN role_id", "ALTER TABLE sites DROP COLUMN organization_id", "ALTER TABLE services DROP COLUMN organization_id", "PRAGMA user_version=3"} {
 				if _, err := db.Exec(sql); err != nil {
 					t.Fatal(err)

@@ -28,7 +28,7 @@ async function freePort() {
 test.beforeAll(async () => {
   dir = mkdtempSync(resolve(tmpdir(), "tunnel-onboarding-e2e-"));
   const port = await freePort(); origin = `http://localhost:${port}`;
-  writeFileSync(resolve(dir, "server.json"), JSON.stringify({ listen: `127.0.0.1:${port}`, publicURL: origin, accessURL: `http://apps.localhost:${port}`, storage: process.env.TUNNEL_TEST_STORAGE || "json", dataDir: resolve(dir, "data") }));
+  writeFileSync(resolve(dir, "server.json"), JSON.stringify({ listen: `127.0.0.1:${port}`, publicURL: origin, accessURL: `http://apps.localhost:${port}`, storage: process.env.TUNNEL_TEST_STORAGE || "sqlite", dataDir: resolve(dir, "data") }));
   start(resolve(root, "bin/tunnel"), ["server", "--config", resolve(dir, "server.json")], { TUNNEL_ADMIN_PASSWORD: password });
   await expect.poll(async () => { try { return (await fetch(origin + "/healthz")).ok; } catch { return false; } }).toBe(true);
   upstream = http.createServer((_req, res) => { res.setHeader("Content-Type", "text/html; charset=utf-8"); res.end("<h1>实际接入的内网应用</h1>"); });

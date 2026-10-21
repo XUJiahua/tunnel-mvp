@@ -8,7 +8,7 @@ Use the task's existing worktree and branch. Check `git status --short` before e
 - `cmd/tunnel`: one CLI binary, Server/Agent modes, storage maintenance and signed upgrades.
 - `internal/control`: console/API, authorization, HTTP/WS/SSE gateway, Agent sessions and HA.
 - `internal/agent`: outbound tunnel, DNS/IP/port ACL and diagnostics.
-- `internal/state`: JSON, SQLite and PostgreSQL repositories, transactions, migrations and shared authentication.
+- `internal/state`: SQLite and PostgreSQL repositories, transactions, migrations and shared authentication.
 - `web/app`: Next.js static console; `web/tests`: real-process Playwright acceptance.
 - `third_party/remotedialer`: retained dependency patch; preserve its source and license.
 - `docs/design` and corresponding `*-operations.md`: behavior contracts and operational boundaries.
@@ -19,15 +19,15 @@ Use the task's existing worktree and branch. Check `git status --short` before e
 - Toolchain: Go 1.27.2, Node 24+, Corepack and pnpm 12.14.0, Python 3.11+; development manager requires Linux `/proc` and `flock`.
 - `make doctor`; `make install`; `make verify`. Root has no package.json; frontend commands execute in `web` with `corepack pnpm`.
 - `make build` exports Next.js, copies assets to `internal/web/dist` and compiles Go. Runtime needs no Node.
-- Use `python3 scripts/dev.py verify --profile infrastructure|browser|postgres|ha|upgrade|release` when applicable. See workflow for their coverage.
+- Use `python3 scripts/dev.py verify --profile infrastructure|browser|postgres|ha|release` when applicable. See workflow for their coverage.
 - Run relevant checks during implementation, then applicable delivery gates. Never call missing-service skips passes.
-- Existing CI retains JSON/SQLite, PostgreSQL 15/18, real Keycloak, HA, upgrade and cross-platform gates. Keycloak is not provisioned by the new preview environment.
+- Existing CI retains SQLite, PostgreSQL 15/18, real Keycloak, HA, signed Agent upgrades and cross-platform gates. Keycloak is not provisioned by the new preview environment.
 
 ## Important boundaries
 
 - Trace API, permissions, storage backend and active-stream revocation before changing behavior. Preserve organization isolation and failure-closed authentication.
 - Preserve Agent DNS resolution/IP pinning, ACL enforcement and TLS verification. Do not add certificate bypasses for previews or tests.
-- For repository changes read storage design/operations; for HA read cluster routing and HA contracts. JSON/SQLite remain single-active; shared files are not HA.
+- For repository changes read storage design/operations; for HA read cluster routing and HA contracts. SQLite remains single-active; shared files are not HA.
 - Do not patch generated embed output. Change `web` then rebuild. A frontend dev server alone does not validate the shipped binary.
 - `scripts/dev.py` serializes tests that currently use fixed ports. Use that entry across worktrees. Do not concurrently rewrite dependencies, `.next`, embed assets or a build directory.
 - Never use production data, passwords or Agent tokens in previews. Only preview-owned synthetic state is managed automatically.

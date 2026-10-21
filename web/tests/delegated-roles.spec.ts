@@ -35,7 +35,7 @@ test.beforeAll(async () => {
       publicURL: url,
       accessURL: "http://apps.localhost:31880",
       dataDir: resolve(dir, "data"),
-      storage: process.env.TUNNEL_TEST_STORAGE || "json",
+      storage: process.env.TUNNEL_TEST_STORAGE || "sqlite",
     }),
   );
   server = start(["server", "-c", resolve(dir, "server.json")], {

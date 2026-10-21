@@ -27,4 +27,4 @@
 
 独立签名 IdP 单元测试覆盖 PKCE、浏览器绑定、state 重放、nonce/issuer/audience 拒绝、显示名转义、过期与退出 CSRF。嵌套模块纳入 make test 的 race/vet。
 
-真实 Keycloak 26.8.0 浏览器场景：OTP 控制台登录 → 一次性资源票据 → Agent → `/demo/` → 应用独立 OIDC 回调 → 已验身份页面 → 本地退出 → IdP SSO 再登录；禁用用户不调用 logout 后浏览器导航被网关拒绝。完整场景分别使用 JSON/SQLite，保留此前 back-channel/RP 退出和 HTTP/WS/SSE 验证。
+真实 Keycloak 26.8.0 浏览器场景：OTP 控制台登录 → 一次性资源票据 → Agent → `/demo/` → 应用独立 OIDC 回调 → 已验身份页面 → 本地退出 → IdP SSO 再登录；禁用用户不调用 logout 后浏览器导航被网关拒绝。完整场景分别使用 SQLite，保留此前 back-channel/RP 退出和 HTTP/WS/SSE 验证。

@@ -42,4 +42,4 @@ SQLite schema v5 增加 custom_domain 列，并提高 reader 版本以拒绝旧�
 
 ## 验证
 
-双后端 URL/域名持久化、v4 升级、旧版本升级与恢复；真实 Agent 路径、重定向、Cookie/Origin/Referer/CORS、目录穿越拒绝；站点迁移授权语义、批量失败回滚、跨组织/成员/自定义域名越权拒绝。浏览器通过两个 Agent 验证批量创建、自定义 `.localhost`、挂载应用登录/静态脚本/1 MiB 上传/WS/SSE、批量迁移时主动关闭、重新进入与批量删除。
+SQLite URL/域名持久化、v4 升级、旧版本升级与恢复；真实 Agent 路径、重定向、Cookie/Origin/Referer/CORS、目录穿越拒绝；站点迁移授权语义、批量失败回滚、跨组织/成员/自定义域名越权拒绝。浏览器通过两个 Agent 验证批量创建、自定义 `.localhost`、挂载应用登录/静态脚本/1 MiB 上传/WS/SSE、批量迁移时主动关闭、重新进入与批量删除。

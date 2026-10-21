@@ -10,7 +10,7 @@ import (
 )
 
 func TestIdentityPersistenceAndBackup(t *testing.T) {
-	for _, kind := range []string{JSON, SQLite} {
+	for _, kind := range []string{SQLite} {
 		t.Run(kind, func(t *testing.T) {
 			initial := sample(t)
 			initial.Users[1].PasswordHash = ""
@@ -34,7 +34,7 @@ func TestIdentityPersistenceAndBackup(t *testing.T) {
 			if b.Version != SchemaVersion {
 				t.Fatal("identity backup must be versioned against old readers")
 			}
-			for _, target := range []string{JSON, SQLite} {
+			for _, target := range []string{SQLite} {
 				dest := t.TempDir()
 				if _, err := Restore(dest, target, backup); err != nil {
 					t.Fatal(err)
@@ -78,7 +78,7 @@ func legacySQLite(t *testing.T, dir string, invalid bool) State {
 	t.Helper()
 	initial := sample(t)
 	s := mustOpen(t, dir, SQLite, initial)
-	db := s.disk.(*sqliteBackend).db
+	db := s.disk.db
 	// Produce the actual v1 table layout and version, not just a changed pragma.
 	for _, statement := range []string{"ALTER TABLE services DROP COLUMN connection_mode", "DROP TABLE agents", "ALTER TABLE sites DROP COLUMN legacy_disabled", "ALTER TABLE services DROP COLUMN health_path", "ALTER TABLE services DROP COLUMN health_method", "ALTER TABLE services DROP COLUMN health_expected_status", "DROP INDEX IF EXISTS services_custom_domain", "ALTER TABLE services DROP COLUMN custom_domain", "DROP TABLE roles", "DROP TABLE organizations", "ALTER TABLE users DROP COLUMN organization_id", "ALTER TABLE users DROP COLUMN role_id", "ALTER TABLE sites DROP COLUMN organization_id", "ALTER TABLE services DROP COLUMN organization_id", "DROP TABLE groups", "DROP TABLE invites", "DROP INDEX users_identity", "ALTER TABLE users DROP COLUMN disabled", "ALTER TABLE users DROP COLUMN oidc_issuer", "ALTER TABLE users DROP COLUMN oidc_subject", "PRAGMA user_version=1"} {
 		if _, err := db.Exec(statement); err != nil {
@@ -102,7 +102,7 @@ func TestSQLiteV1UpgradeAndValidationRollback(t *testing.T) {
 			t.Fatal("upgrade changed existing data")
 		}
 		var version int
-		if err := s.disk.(*sqliteBackend).db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != SchemaVersion {
+		if err := s.disk.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != SchemaVersion {
 			t.Fatal("not upgraded", version, err)
 		}
 		if err := s.Update(func(next *State) error {

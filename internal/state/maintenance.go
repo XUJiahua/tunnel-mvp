@@ -64,7 +64,7 @@ func ValidateBackup(path string) (Summary, error) {
 	}
 	return summarize("", s), nil
 }
-func existing(dir, kind string) (backend, State, error) {
+func existing(dir, kind string) (*sqliteBackend, State, error) {
 	name, err := Filename(kind)
 	if err != nil {
 		return nil, State{}, err
@@ -72,7 +72,7 @@ func existing(dir, kind string) (backend, State, error) {
 	if err = rejectPostgresBinding(dir); err != nil {
 		return nil, State{}, err
 	}
-	return readBackend(filepath.Join(dir, name), kind)
+	return openSQLite(filepath.Join(dir, name))
 }
 func Inspect(dir, kind string) (Summary, error) {
 	lock, err := lockExistingDir(dir)
@@ -112,32 +112,6 @@ func Export(dir, kind, output string) (Summary, error) {
 	}
 	return summarize(kind, s), nil
 }
-func MigrateJSON(dir string) (Summary, error) {
-	if err := rejectPostgresBinding(dir); err != nil {
-		return Summary{}, err
-	}
-	lock, err := lockExistingDir(dir)
-	if err != nil {
-		return Summary{}, err
-	}
-	defer lock.Close()
-	if found, err := exists(filepath.Join(dir, "state.db")); err != nil {
-		return Summary{}, err
-	} else if found {
-		return Summary{}, fmt.Errorf("state.db already exists; refusing to overwrite")
-	}
-	if err := rejectSidecars(dir); err != nil {
-		return Summary{}, err
-	}
-	s, err := readLegacy(filepath.Join(dir, "state.json"))
-	if err != nil {
-		return Summary{}, err
-	}
-	if err = publishState(dir, SQLite, s); err != nil {
-		return Summary{}, err
-	}
-	return summarize(SQLite, s), nil
-}
 func Restore(dir, kind, input string) (Summary, error) {
 	// Validate before creating any target directory or taking its lock.
 	s, err := loadBackup(input)
@@ -154,7 +128,7 @@ func Restore(dir, kind, input string) (Summary, error) {
 		return Summary{}, err
 	}
 	defer lock.Close()
-	for _, name := range []string{"state.json", "state.db", postgresBinding} {
+	for _, name := range []string{"state.db", postgresBinding} {
 		if found, err := exists(filepath.Join(dir, name)); err != nil {
 			return Summary{}, err
 		} else if found {
@@ -164,7 +138,7 @@ func Restore(dir, kind, input string) (Summary, error) {
 	if err = rejectSidecars(dir); err != nil {
 		return Summary{}, err
 	}
-	if err = publishState(dir, kind, s); err != nil {
+	if err = publishSQLite(dir, s); err != nil {
 		return Summary{}, err
 	}
 	return summarize(kind, s), nil

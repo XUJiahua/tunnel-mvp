@@ -26,33 +26,11 @@ func (s *Store) UserContext(id string) (State, bool, error) {
 	if id == "" {
 		return State{}, false, nil
 	}
-	if b, ok := s.disk.(*sqliteBackend); ok {
-		st, found, err := b.userContext(id)
-		if err != nil {
-			s.queryReadFailures.Add(1)
-		}
-		return st, found, err
+	st, found, err := s.disk.userContext(id)
+	if err != nil {
+		s.queryReadFailures.Add(1)
 	}
-	for _, u := range s.state.Users {
-		if u.ID == id {
-			out := State{Users: []User{u}}
-			for _, r := range s.state.Roles {
-				if r.ID == u.RoleID && r.OrganizationID == u.OrganizationID {
-					out.Roles = append(out.Roles, r)
-				}
-			}
-			for _, g := range s.state.Groups {
-				for _, member := range g.MemberIDs {
-					if member == id {
-						out.Groups = append(out.Groups, g)
-						break
-					}
-				}
-			}
-			return Clone(out), true, nil
-		}
-	}
-	return State{}, false, nil
+	return st, found, err
 }
 func (b *sqliteBackend) userContext(id string) (State, bool, error) {
 	u, found, err := b.readUser("id=?", id)

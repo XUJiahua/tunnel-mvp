@@ -41,7 +41,7 @@ test.beforeAll(async () => {
     resolve(dir, "server.json"),
     JSON.stringify({
       listen: `127.0.0.1:${consolePort}`,
-      storage: process.env.TUNNEL_TEST_STORAGE || "json",
+      storage: process.env.TUNNEL_TEST_STORAGE || "sqlite",
       publicURL: consoleURL,
       accessURL: `http://apps.localhost:${consolePort}`,
       dataDir: resolve(dir, "data"),

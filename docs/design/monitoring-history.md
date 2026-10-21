@@ -14,7 +14,7 @@
 
 ## 存储与图表
 
-所有授权状态后端均使用独立 `monitor.db` 保存历史，SQLite application ID `TMON`、schema v1，纯 Go 驱动、FULL 同步和单连接；与 state.db 分开，不改变 JSON 默认选择。Server 启动检查数据库标识、schema、quick_check 和列结构，无法读取的已有库不会重建覆盖。
+所有授权状态后端均使用独立 `monitor.db` 保存历史，SQLite application ID `TMON`、schema v1，纯 Go 驱动、FULL 同步和单连接；与 state.db 分开，与默认 SQLite 授权存储相互独立。Server 启动检查数据库标识、schema、quick_check 和列结构，无法读取的已有库不会重建覆盖。
 
 每条样本只保留检查时间、可达/健康、HTTP 状态、延迟、请求 ID、错误码/阶段，不重复存储完整 DNS/IP 诊断。当前配置最新结果可在重启后恢复，历史诊断详情需重新探测。UTC 固定纳秒格式保证 SQL 字符串排序正确，避免 RFC3339Nano 可变长度导致整秒/小数秒顺序错误。
 
@@ -34,7 +34,7 @@ API 支持 `since`（过去的 RFC3339 时间）和 `limit`（1–1440），均�
 | `storage validate-operations --input ...` | 验证条目、SHA-256/大小、完整 gzip footer 和监控数据库 integrity |
 | `storage restore-operations --input ...` | 恢复到无运维文件的目录，不覆盖，支持同归档中断恢复 |
 
-格式 `tunnel-operations` v1，manifest 包含文件名、大小、SHA-256、创建时间；仅接收白名单普通文件，拒绝链接、路径穿越、重复条目、未知条目和超过 2 GiB 的解压数据。导出先完整验证再无覆盖发布，私有权限 0600，不包含 state.json/state.db、配置、密码、会话、隧道或密钥环境变量。日志本身仍可能含内部资源与成员信息。
+格式 `tunnel-operations` v1，manifest 包含文件名、大小、SHA-256、创建时间；仅接收白名单普通文件，拒绝链接、路径穿越、重复条目、未知条目和超过 2 GiB 的解压数据。导出先完整验证再无覆盖发布，私有权限 0600，不包含 state.db、配置、密码、会话、隧道或密钥环境变量。日志本身仍可能含内部资源与成员信息。
 
 存量 monitor.db 有 journal/WAL/SHM 边车时拒绝直接归档，先正常启动恢复再停机。恢复先验证全包，持有目录锁后写 `operations.restore.pending`，逐文件私有写入/同步/无覆盖发布；最后移除标记。中断后只允许同 manifest 继续，已存在文件必须逐一匹配 checksum。不同内容不覆盖，保留标记供排查。Server 在持有目录锁后再次检查 pending，防止检查与上锁之间的并发窗口。授权状态和运维数据应来自同一停机备份，以匹配资源 ID。
 
@@ -44,6 +44,6 @@ API 支持 `since`（过去的 RFC3339 时间）和 `limit`（1–1440），均�
 
 ## 验证
 
-双后端健康配置/迁移、真实 Agent 的自定义 GET/204 与 503、健康编辑不撤销应用 Cookie、历史重开持久性/时间排序/保留期/每应用和全局上限/存储故障指标；跨授权与跨组织拒绝。归档覆盖无覆盖、gzip 截断、穿越、符号链接、目录锁、中断续传和 pending 阻止启动。浏览器真实采样/图表/成员边界、停机导出与完整校验、JSON→SQLite 和 SQLite→JSON 配对恢复后再次采样。
+SQLite 健康配置/迁移、真实 Agent 的自定义 GET/204 与 503、健康编辑不撤销应用 Cookie、历史重开持久性/时间排序/保留期/每应用和全局上限/存储故障指标；跨授权与跨组织拒绝。归档覆盖无覆盖、gzip 截断、穿越、符号链接、目录锁、中断续传和 pending 阻止启动。浏览器真实采样/图表/成员边界、停机导出与完整校验、SQLite 配对恢复后再次采样。
 
 第十七批 monitor schema v3 增加来源索引与增量轮转；运维归档继续使用 manifest v1 并兼容 monitor v1/v2/v3。

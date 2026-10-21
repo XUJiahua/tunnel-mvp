@@ -14,7 +14,7 @@ const require=createRequire(resolve(root,'web/package.json'));
 const {chromium}=require('@playwright/test');
 const args=process.argv.slice(2);const option=(name,fallback)=>{const i=args.indexOf(name);return i<0?fallback:args[i+1];};
 const storage=option('--storage','sqlite'),output=option('--output','');
-if(!['json','sqlite'].includes(storage)||!output)throw Error('--storage json|sqlite --output /absolute/report.json required');
+if(storage!=='sqlite'||!output)throw Error('--storage sqlite --output /absolute/report.json required');
 const dir=mkdtempSync(resolve(tmpdir(),'tunnel-capacity-')),port=31880,url=`http://localhost:${port}`,password='capacity-test-password-123';
 const children=[],sockets=new Set(),samples=[];let browser,upstream,timer;let consoleCookie='',applicationCookie='',appHost='';
 function start(args,env={}){const child=spawn(resolve(root,'bin/tunnel'),args,{env:{...process.env,...env},stdio:'ignore'});children.push(child);return child;}

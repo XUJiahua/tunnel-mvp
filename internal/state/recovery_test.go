@@ -7,7 +7,7 @@ import (
 )
 
 func TestOfflineAdministratorRecovery(t *testing.T) {
-	for _, kind := range []string{JSON, SQLite} {
+	for _, kind := range []string{SQLite} {
 		t.Run(kind, func(t *testing.T) {
 			dir := t.TempDir()
 			initial := sample(t)

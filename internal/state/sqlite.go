@@ -110,7 +110,7 @@ func createSQLite(path string, s State) (*sqliteBackend, error) {
 	ok = true
 	return b, nil
 }
-func openSQLite(path string) (backend, State, error) {
+func openSQLite(path string) (*sqliteBackend, State, error) {
 	b, err := connectSQLite(path)
 	if err != nil {
 		return nil, State{}, err

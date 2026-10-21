@@ -23,7 +23,7 @@ func BenchmarkSQLiteSparseRename(b *testing.B) {
 		b.Fatal(e)
 	}
 	defer r.Close()
-	db := r.disk.(*sqliteBackend).db
+	db := r.disk.db
 	var before, after int64
 	if e = db.QueryRow("SELECT total_changes()").Scan(&before); e != nil {
 		b.Fatal(e)

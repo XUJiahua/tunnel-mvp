@@ -19,7 +19,7 @@ func TestOperationsArchiveRoundTripAndResume(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	os.WriteFile(filepath.Join(dir, "state.json"), []byte("credential-must-not-be-included"), 0600)
+	os.WriteFile(filepath.Join(dir, "state.db"), []byte("credential-must-not-be-included"), 0600)
 	archive := filepath.Join(t.TempDir(), "operations.tar.gz")
 	summary, err := ExportOperations(dir, archive)
 	if err != nil || summary.Files != 2 {
@@ -49,7 +49,7 @@ func TestOperationsArchiveRoundTripAndResume(t *testing.T) {
 			t.Fatal("audit bytes changed")
 		}
 	}
-	if _, err = os.Stat(filepath.Join(dest, "state.json")); !os.IsNotExist(err) {
+	if _, err = os.Stat(filepath.Join(dest, "state.db")); !os.IsNotExist(err) {
 		t.Fatal("state included in operational backup")
 	}
 	if _, err = RestoreOperations(dest, archive); err == nil {
@@ -119,7 +119,7 @@ func TestOperationsArchiveRejectsTraversalCorruptionAndSymlinks(t *testing.T) {
 }
 func TestOperationsArchiveRespectsLiveDirectoryLock(t *testing.T) {
 	dir := t.TempDir()
-	r := mustOpen(t, dir, JSON, sample(t))
+	r := mustOpen(t, dir, SQLite, sample(t))
 	os.WriteFile(filepath.Join(dir, "audit.jsonl"), []byte("{}\n"), 0600)
 	_, err := ExportOperations(dir, filepath.Join(t.TempDir(), "locked.tar.gz"))
 	if err == nil || !strings.Contains(err.Error(), "in use") {

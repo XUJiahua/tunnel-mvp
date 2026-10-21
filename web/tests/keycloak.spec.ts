@@ -258,7 +258,7 @@ test.beforeAll(async () => {
       publicURL: control,
       accessURL: "http://apps.localhost:19880",
       dataDir: resolve(dir, "data"),
-      storage: process.env.TUNNEL_TEST_STORAGE || "json",
+      storage: process.env.TUNNEL_TEST_STORAGE || "sqlite",
       oidc: {
         issuer,
         clientID: "tunnel-e2e",

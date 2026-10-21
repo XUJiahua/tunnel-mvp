@@ -15,7 +15,7 @@
 - [Agent 接入](docs/agent-operations.md#首次接入应用)与[设计](docs/design/agent-onboarding.md)：从应用地址开始，主机名自动命名，部署、验证与恢复接入。
 - [操作手册](docs/operations.md)：升级、资源管理、权限、密码、ACL 重载、监控与备份。
 - [设计说明](docs/design/operations-and-access.md)：授权语义、会话撤销、连接池隔离和兼容性。
-- [存储设计](docs/design/storage.md)与[迁移/备份恢复手册](docs/storage-operations.md)：JSON / SQLite、目录锁与离线维护；[PostgreSQL 操作](docs/postgres-operations.md)提供数据库后端；[HA 配置](docs/ha-operations.md)说明显式集群与内部 mTLS。
+- [存储设计](docs/design/storage.md)与[迁移/备份恢复手册](docs/storage-operations.md)：SQLite、目录锁与离线维护；[PostgreSQL 操作](docs/postgres-operations.md)提供数据库后端；[HA 配置](docs/ha-operations.md)说明显式集群与内部 mTLS。
 - [OIDC 设计](docs/design/oidc.md)与[统一登录/禁用手册](docs/oidc-operations.md)：显式身份绑定、Keycloak 接入和即时撤销边界。
 - [会话生命周期设计](docs/design/session-lifecycle.md)与[设备/退出/恢复手册](docs/session-operations.md)：逐设备撤销、真实 Keycloak/OTP 验证和离线管理员恢复。
 - [用户组/邀请设计](docs/design/groups-invitations.md)与[操作手册](docs/groups-operations.md)：共享授权、一次性链接及设密。
@@ -41,7 +41,7 @@
 
 - [存储查询与目录分页](docs/design/storage-queries.md)及[操作手册](docs/storage-query-operations.md)：登录点查、事务成员索引、权限过滤分页和版本冲突重试。
 
-- [交付基线与后续阶段](docs/release-readiness.md)、[v0.1.1 升级与恢复](docs/upgrade-v0.1.1.md)。
+- [交付基线与后续阶段](docs/release-readiness.md)。
 - [Cloudflare 临时公网模拟](docs/cloudflare-simulation.md)：真实公网 HTTPS/WSS 与单机多进程站点；SSE 和物理内网边界单独记录。
 
 ## 已实现
@@ -59,10 +59,10 @@
 - Agent 侧 CIDR + 端口 + 可选精确主机名白名单；内网 DNS 解析后校验 IP，并直接连接该 IP。
 - HTTPS Origin 证书与 SNI 校验，系统 CA 信任；不提供跳过证书校验的开关。
 - 退出、改密、删除、收回授权及会话到期主动关闭受影响的 WebSocket / SSE / HTTP 请求。
-- 登录设备列表、逐会话撤销、离线管理员恢复；OIDC back-channel/RP 退出及可选 acr/amr 策略，真实 Keycloak + OTP 双后端端到端测试。
+- 登录设备列表、逐会话撤销、离线管理员恢复；OIDC back-channel/RP 退出及可选 acr/amr 策略，真实 Keycloak + OTP SQLite 端到端测试。
 - Agent `--watch-config` 校验后自动重载本地 ACL，通过重连撤销旧连接。
 - 按应用隔离的 HTTP 连接池、可配置业务健康检查、持久化历史与图表、状态快照、Prometheus 指标与告警配置示例。
-- JSON（默认）/ SQLite / PostgreSQL（可选集群）状态存储、数据目录进程锁、离线迁移和带校验和的跨后端备份恢复。
+- SQLite（默认）/ PostgreSQL（可选集群）状态存储、数据目录进程锁、离线迁移和带校验和的跨后端备份恢复。
 - 用户组授权并集、一次性成员邀请、多管理员及最后恢复管理员保护。
 - JSONL 审计日志、大小轮转、全部保留文件索引及分页；密码 bcrypt、Agent 令牌 SHA-256 存储。
 - Docker 多阶段构建、Compose、GitHub Actions 构建与测试。
@@ -119,7 +119,7 @@ cd tunnel-mvp
 make build
 
 # 首次启动创建 admin，密码要求 12–72 字节。
-# 后续启动读取 data/state.json，不会用此变量重置已有密码。
+# 后续启动读取 data/state.db，不会用此变量重置已有密码。
 read -rs TUNNEL_ADMIN_PASSWORD
 export TUNNEL_ADMIN_PASSWORD
 ./bin/tunnel server --config examples/server.json
@@ -290,18 +290,18 @@ Compose 默认只将 Go 的 8080 绑定到公网机器的回环地址，由宿�
 
 | 文件 | 内容 |
 | --- | --- |
-| `state.json` / `state.db` | JSON / SQLite 后端的用户、bcrypt 密码散列、站点、Agent 令牌散列、应用与权限 |
+| `state.db` | SQLite 后端的用户、bcrypt 密码散列、站点、Agent 令牌散列、应用与权限 |
 | `audit.jsonl` 及轮转文件 | 登录、资源 / 权限操作、Agent 连接、应用访问与探测事件 |
 | `monitor.db` | 健康历史与可重建的审计索引；与授权状态分开配对备份 |
 
-默认 JSON 使用临时文件落盘后原子替换；可显式选择 SQLite，以事务与外键保存配置。新文件权限 0600、默认新建目录 0700。目录锁阻止两个新版本进程并发使用同一数据目录。审计记录用户和资源 ID，不保存令牌、Cookie、请求体或查询参数。备份整个数据目录；审计默认每 20 MiB 轮转、保留 5 份，可配置；控制台索引全部保留审计文件并提供过滤与分页。已被轮转删除的历史需使用事先归档或外部日志系统查询。
+默认 SQLite 以事务与外键保存配置，无需安装数据库服务。新文件权限 0600、默认新建目录 0700。目录锁阻止两个新版本进程并发使用同一数据目录。审计记录用户和资源 ID，不保存令牌、Cookie、请求体或查询参数。备份整个数据目录；审计默认每 20 MiB 轮转、保留 5 份，可配置；控制台索引全部保留审计文件并提供过滤与分页。已被轮转删除的历史需使用事先归档或外部日志系统查询。
 
-切换后端前先停止 Server，执行 `tunnel storage migrate --data-dir data`，再设置 `storage: sqlite`。`storage export/validate/restore` 支持两后端之间的可移植备份。迁移保留原 JSON，拒绝覆盖已有 SQLite；细节见存储手册。
+SQLite 与 PostgreSQL 均支持带校验和的 JSON 格式可移植备份。切换到 PostgreSQL 可使用 `storage migrate --from sqlite --to postgres`，或停机导出后恢复到新的数据库；细节见[存储手册](docs/storage-operations.md)与[PostgreSQL 手册](docs/postgres-operations.md)。
 
 **当前版本边界：**
 
-- JSON/SQLite 保持单控制面；PostgreSQL 可显式启用集群与 mTLS 跨节点路由，每节点使用独立数据目录。HA-4 已提供共享监控/审计、节点排空及滚动升级/新库配对恢复验收，见 [HA 手册](docs/ha-operations.md)与[容器部署演练](docs/ha-deployment-lab.md)。不要使用多主机共享文件系统或共享同一数据目录。
-- JSON/SQLite 的用户访问会话与短期票据在内存中，重启后重新登录；PostgreSQL 共享认证保留正常重启前的未到期会话，portable restore 要求重新登录。
+- SQLite 保持单控制面；PostgreSQL 可显式启用集群与 mTLS 跨节点路由，每节点使用独立数据目录。HA-4 已提供共享监控/审计、节点排空及滚动升级/新库配对恢复验收，见 [HA 手册](docs/ha-operations.md)与[容器部署演练](docs/ha-deployment-lab.md)。不要使用多主机共享文件系统或共享同一数据目录。
+- SQLite 的用户访问会话与短期票据在内存中，重启后重新登录；PostgreSQL 共享认证保留正常重启前的未到期会话，portable restore 要求重新登录。
 - 授权在每个 HTTP 请求及 WebSocket Upgrade 时检查；退出、密码变更、授权收回或到期主动关闭受影响的请求。删除站点 / 轮换令牌会关闭整个站点隧道。
 - 已支持成员授权编辑、自助改密和管理员重置成员密码；支持显式 OIDC 绑定与账号禁用；已支持离线管理员恢复、OIDC back-channel/RP 退出和可选 acr/amr 策略；支持用户组与一次性成员邀请；已支持组织隔离、自定义管理角色和有界委派；单成员仍只属于一个组织，尚无组织级 IdP。
 - 目标登记由全局管理员或具有组织应用管理能力的成员执行；普通访问成员不能提交任意目标地址。通过新增应用可动态访问 Agent 白名单内的新目标。
@@ -313,7 +313,7 @@ Compose 默认只将 Go 的 8080 绑定到公网机器的回环地址，由宿�
 
 ```bash
 make build  # pnpm install --frozen-lockfile → Next.js 静态导出 → 复制到 embed 目录 → 编译 Go
-make test   # Go race / vet、双后端控制面、TypeScript、发布标签保护检查
+make test   # Go race / vet、SQLite 控制面、TypeScript、发布标签保护检查
 
 # 可选浏览器验收（先完成 make build）
 cd web
@@ -331,7 +331,7 @@ Go 集成测试使用真正的 Agent、WebSocket 隧道与本地 HTTP / HTTPS �
 cmd/tunnel/           server / agent 命令入口
 internal/agent/       ACL、DNS、远程 Dial 与自动重连
 internal/control/     HTTP API、认证授权、隧道、应用代理
-internal/state/       Repository、JSON/SQLite/PostgreSQL、目录锁、迁移与备份恢复
+internal/state/       Repository、SQLite/PostgreSQL、目录锁、迁移与备份恢复
 internal/config/      JSON 配置
 internal/web/         go:embed 前端资源
 web/                  Next.js App Router 控制台源码

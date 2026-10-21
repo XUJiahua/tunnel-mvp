@@ -19,7 +19,7 @@ func TestApplicationURLPaths(t *testing.T) {
 	}
 }
 func TestMountedTargetsAndDomainsPersistence(t *testing.T) {
-	for _, kind := range []string{JSON, SQLite} {
+	for _, kind := range []string{SQLite} {
 		t.Run(kind, func(t *testing.T) {
 			initial := sample(t)
 			initial.Services[0].URL += "/grafana/"
@@ -56,7 +56,7 @@ func TestCustomDomainUniquenessAndV4Upgrade(t *testing.T) {
 	dir := t.TempDir()
 	initial := sample(t)
 	r := mustOpen(t, dir, SQLite, initial)
-	db := r.disk.(*sqliteBackend).db
+	db := r.disk.db
 	for _, sql := range []string{"ALTER TABLE services DROP COLUMN connection_mode", "DROP TABLE agents", "ALTER TABLE sites DROP COLUMN legacy_disabled", "ALTER TABLE services DROP COLUMN health_path", "ALTER TABLE services DROP COLUMN health_method", "ALTER TABLE services DROP COLUMN health_expected_status", "DROP INDEX IF EXISTS services_custom_domain", "ALTER TABLE services DROP COLUMN custom_domain", "PRAGMA user_version=4"} {
 		if _, err := db.Exec(sql); err != nil {
 			t.Fatal(err)

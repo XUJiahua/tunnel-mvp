@@ -140,7 +140,7 @@ def binding_key(root, main=False):
     return str(Path(root).resolve()) + ("::main" if main else "::worktree")
 
 
-def allocate(home, root, main=False, slot=None, local=False, storage="sqlite"):
+def allocate(home, root, main=False, slot=None, local=False):
     config = settings(home)
     key = binding_key(root, main)
     with lock(home / "registry.lock"):
@@ -161,7 +161,7 @@ def allocate(home, root, main=False, slot=None, local=False, storage="sqlite"):
             raise ValueError("Requested slot unavailable; stopped and failed previews retain their bindings")
         value = slot_config(config, chosen)
         identity = uuid.uuid4().hex
-        value.update({"id": identity, "root": str(Path(root).resolve()), "local": local, "storage": storage,
+        value.update({"id": identity, "root": str(Path(root).resolve()), "local": local, "storage": "sqlite",
                       "runtime": str(home / "instances" / identity), "createdAt": time.time()})
         if local:
             value["origin"] = f"http://localhost:{value['port']}"

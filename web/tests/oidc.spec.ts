@@ -125,7 +125,7 @@ test.beforeAll(async () => {
       publicURL: consoleURL,
       accessURL: "http://apps.localhost:19080",
       dataDir: resolve(dir, "data"),
-      storage: process.env.TUNNEL_TEST_STORAGE || "json",
+      storage: process.env.TUNNEL_TEST_STORAGE || "sqlite",
       oidc: { issuer, clientID: "browser", sessionMinutes: 10 },
     }),
   );

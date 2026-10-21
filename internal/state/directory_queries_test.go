@@ -24,7 +24,7 @@ func directorySample(t *testing.T) State {
 }
 func TestDirectoryBackendParityAndAuthorization(t *testing.T) {
 	st := directorySample(t)
-	stores := []*Store{mustOpen(t, t.TempDir(), JSON, st), mustOpen(t, t.TempDir(), SQLite, st)}
+	stores := []*Store{mustOpen(t, t.TempDir(), SQLite, st)}
 	for _, kind := range []string{"users", "sites", "services", "groups", "roles", "invitations", "organizations"} {
 		for _, filter := range []DirectoryFilter{
 			{Global: true}, {OrganizationID: "org-a", All: true}, {OrganizationID: "org-b", All: true},
@@ -69,7 +69,7 @@ func TestDirectoryBackendParityAndAuthorization(t *testing.T) {
 	}
 }
 func TestDirectoryCursorRevisionScopeOwnership(t *testing.T) {
-	for _, kind := range []string{JSON, SQLite} {
+	for _, kind := range []string{SQLite} {
 		t.Run(kind, func(t *testing.T) {
 			dir := t.TempDir()
 			s := mustOpen(t, dir, kind, directorySample(t))
@@ -128,7 +128,7 @@ func TestDirectoryCursorRevisionScopeOwnership(t *testing.T) {
 }
 func TestDirectorySQLReadAndWriteFailures(t *testing.T) {
 	s := mustOpen(t, t.TempDir(), SQLite, directorySample(t))
-	b := s.disk.(*sqliteBackend)
+	b := s.disk
 	q := DirectoryQuery{Kind: "users", Filter: DirectoryFilter{Global: true}, Limit: 1}
 	page, err := s.Directory(q)
 	if err != nil {
@@ -158,7 +158,7 @@ func TestDirectorySQLReadAndWriteFailures(t *testing.T) {
 }
 
 func TestDirectoryConcurrentProjectionRevision(t *testing.T) {
-	for _, kind := range []string{JSON, SQLite} {
+	for _, kind := range []string{SQLite} {
 		t.Run(kind, func(t *testing.T) {
 			st := organizationSample(t)
 			st.Users[1].Username = "revision-zero"

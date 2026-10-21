@@ -33,7 +33,7 @@ func postgresDirectory(dir string, fresh bool) (io.Closer, error) {
 	if err = CheckOperationsRestore(dir); err != nil {
 		return fail(err)
 	}
-	for _, name := range []string{"state.json", "state.db"} {
+	for _, name := range []string{"state.db"} {
 		if found, e := exists(filepath.Join(dir, name)); e != nil {
 			return fail(e)
 		} else if found {
@@ -171,8 +171,8 @@ func importPostgres(ctx context.Context, dir, dsn string, s State) (Summary, err
 // MigratePostgres copies an offline source. SQLite schema upgrades and derived
 // index rebuilds operate only on the copy, preserving the source byte for byte.
 func MigratePostgres(ctx context.Context, sourceDir, kind, targetDir, dsn string) (Summary, error) {
-	if kind != JSON && kind != SQLite {
-		return Summary{}, fmt.Errorf("PostgreSQL migration source must be json or sqlite")
+	if kind != SQLite {
+		return Summary{}, fmt.Errorf("PostgreSQL migration source must be sqlite")
 	}
 	sourceAbs, err := filepath.Abs(sourceDir)
 	if err != nil {
@@ -196,29 +196,23 @@ func MigratePostgres(ctx context.Context, sourceDir, kind, targetDir, dsn string
 	if err = CheckOperationsRestore(sourceDir); err != nil {
 		return Summary{}, err
 	}
-	var s State
-	if kind == JSON {
-		s, err = readLegacy(filepath.Join(sourceDir, "state.json"))
-	} else {
-		if err = rejectSidecars(sourceDir); err != nil {
-			return Summary{}, err
-		}
-		tempDir, e := os.MkdirTemp("", "tunnel-postgres-migrate-")
-		if e != nil {
-			return Summary{}, e
-		}
-		defer os.RemoveAll(tempDir)
-		copyPath := filepath.Join(tempDir, "state.db")
-		if err = copyPostgresSource(filepath.Join(sourceDir, "state.db"), copyPath); err != nil {
-			return Summary{}, err
-		}
-		var b backend
-		b, s, err = readBackend(copyPath, SQLite)
-		if b != nil {
-			closeErr := b.close()
-			if err == nil {
-				err = closeErr
-			}
+	if err = rejectSidecars(sourceDir); err != nil {
+		return Summary{}, err
+	}
+	tempDir, e := os.MkdirTemp("", "tunnel-postgres-migrate-")
+	if e != nil {
+		return Summary{}, e
+	}
+	defer os.RemoveAll(tempDir)
+	copyPath := filepath.Join(tempDir, "state.db")
+	if err = copyPostgresSource(filepath.Join(sourceDir, "state.db"), copyPath); err != nil {
+		return Summary{}, err
+	}
+	b, s, err := openSQLite(copyPath)
+	if b != nil {
+		closeErr := b.close()
+		if err == nil {
+			err = closeErr
 		}
 	}
 	if err != nil {

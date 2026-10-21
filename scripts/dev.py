@@ -52,7 +52,7 @@ def doctor():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["doctor", "install", "verify"])
-    parser.add_argument("--profile", choices=["core", "infrastructure", "browser", "postgres", "ha", "upgrade", "release"], default="core")
+    parser.add_argument("--profile", choices=["core", "infrastructure", "browser", "postgres", "ha", "release"], default="core")
     parser.add_argument("--postgres", choices=["15", "18"], default="18")
     args = parser.parse_args()
     if args.command == "doctor":
@@ -75,13 +75,12 @@ def main():
             infrastructure()
             run(["make", "build"])
             run(["make", "test"])
-            print("Core checks passed. PostgreSQL, browser, HA, upgrade and release profiles were not executed.")
+            print("Core checks passed. PostgreSQL, browser, HA and release profiles were not executed.")
         elif args.profile == "browser":
             run(["make", "build"])
-            for storage in ("json", "sqlite"):
-                env = {**clean_environment(), "TUNNEL_TEST_STORAGE": storage}
-                # Keycloak is deliberately outside this development environment.
-                run(["corepack", "pnpm", "exec", "playwright", "test"], ROOT / "web", env)
+            env = {**clean_environment(), "TUNNEL_TEST_STORAGE": "sqlite"}
+            # Keycloak is deliberately outside this development environment.
+            run(["corepack", "pnpm", "exec", "playwright", "test"], ROOT / "web", env)
             print("Browser checks completed; inspect skips. Keycloak and cluster acceptance require their own environments.")
         elif args.profile == "postgres":
             if not os.environ.get("TUNNEL_TEST_POSTGRES_DSN"):
@@ -95,10 +94,6 @@ def main():
             identity = str(time.time_ns())
             run([sys.executable, "scripts/verify-ha-deployment.py", "--postgres", args.postgres,
                  "--runtime", str(home / ("ha-" + identity)), "--report", str(reports / ("ha-" + identity + ".json"))])
-        elif args.profile == "upgrade":
-            run(["make", "build"])
-            destination = home / ("upgrade-" + str(time.time_ns()))
-            run(["bash", "scripts/verify-upgrade.sh", str(ROOT / "bin/tunnel"), str(destination)])
         elif args.profile == "release":
             run(["make", "release-snapshot"])
     return 0

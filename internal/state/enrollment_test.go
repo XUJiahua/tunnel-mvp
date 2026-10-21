@@ -19,13 +19,13 @@ func enrollmentSample(t *testing.T) State {
 	return s
 }
 func TestEnrollmentPersistenceBackupAndV10Upgrade(t *testing.T) {
-	for _, kind := range []string{JSON, SQLite} {
+	for _, kind := range []string{SQLite} {
 		t.Run(kind, func(t *testing.T) {
 			s := enrollmentSample(t)
 			dir := t.TempDir()
 			r := mustOpen(t, dir, kind, s)
 			if kind == SQLite {
-				if _, err := r.disk.(*sqliteBackend).db.Exec("PRAGMA user_version=10"); err != nil {
+				if _, err := r.disk.db.Exec("PRAGMA user_version=10"); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -35,11 +35,11 @@ func TestEnrollmentPersistenceBackupAndV10Upgrade(t *testing.T) {
 				t.Fatal("enrollment lost on reopen/upgrade")
 			}
 			r.Close()
-			backup := filepath.Join(t.TempDir(), "state.json")
+			backup := filepath.Join(t.TempDir(), "backup.json")
 			if _, err := Export(dir, kind, backup); err != nil {
 				t.Fatal(err)
 			}
-			for _, target := range []string{JSON, SQLite} {
+			for _, target := range []string{SQLite} {
 				dest := t.TempDir()
 				if _, err := Restore(dest, target, backup); err != nil {
 					t.Fatal(err)

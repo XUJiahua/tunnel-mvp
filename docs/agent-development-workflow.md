@@ -26,10 +26,9 @@
 | 安装 | `make install`，准备前端、Go 依赖、Chromium 和 Git hook |
 | 日常完整工程检查 | `make verify`，基础设施测试、完整 build 和现有 make test |
 | 管理器修改 | `python3 scripts/dev.py verify --profile infrastructure` |
-| 浏览器回归 | `python3 scripts/dev.py verify --profile browser`，JSON/SQLite；明确记录环境相关 skip |
+| 浏览器回归 | `python3 scripts/dev.py verify --profile browser`，SQLite；明确记录环境相关 skip |
 | PostgreSQL Go 专项 | `python3 scripts/dev.py verify --profile postgres`，要求显式隔离测试 DSN |
 | 容器 HA 演练 | `python3 scripts/dev.py verify --profile ha --postgres 15` 或 `18` |
-| 旧版升级 | `python3 scripts/dev.py verify --profile upgrade` |
 | 六平台快照 | `python3 scripts/dev.py verify --profile release`，需要固定 GoReleaser |
 
 `core` 不包含浏览器、真实 Keycloak、PostgreSQL 全矩阵、HA 或正式发布。
@@ -46,7 +45,7 @@ PostgreSQL 专项使用 `TUNNEL_TEST_POSTGRES_DSN`；它只运行名字匹配 Po
 
 首次 `make preview`；需要无公网依赖的环境时先选择 `make preview-local`。
 DNS、Tunnel 和证书准备完成后，可用 `python3 scripts/preview.py publish` 将本地预览切换为 HTTPS，保留合成数据。
-每个预览使用独立 SQLite（可显式选择 JSON）、随机管理员密码、两个合成站点、两个独立 Agent 和两个示例应用。
+每个预览使用独立 SQLite、随机管理员密码、两个合成站点、两个独立 Agent 和两个示例应用。
 源码、node_modules、构建目录按 worktree 隔离；主机仅共享依赖缓存、预览登记和可选外部服务。
 PG、Keycloak 和 HA 不作为每次预览的前置条件，按任务走专项环境。
 

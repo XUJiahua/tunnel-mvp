@@ -24,12 +24,12 @@
 
 Server 打开时还写持久 runtime_owner。正常关闭先取消应用流并等待 Agent 连接退出，再由原固定连接清除 owner。异常退出或固定连接断开不能清除标记，即使 advisory lock 已释放，新 Server 仍拒绝启动。运维必须先停止/外部隔离旧 Server，再明确执行恢复命令；不能因数据库恢复而自动接管。HA-3 将以租约/generation 及内部流 fencing 实现可验收的自动接管。
 
-运行目录继续有本地生命周期锁，保存 audit/monitor；`state.postgres` 仅包含数据库实例 ID、没有 DSN。目录不能同时含本地 state.json/state.db/sidecar，也不能改绑另一数据库。JSON/SQLite 拒绝打开 PostgreSQL 标记目录。不得共享运行目录。
+运行目录继续有本地生命周期锁，保存 audit/monitor；`state.postgres` 仅包含数据库实例 ID、没有 DSN。目录不能同时含本地 state.db/sidecar，也不能改绑另一数据库。SQLite 拒绝打开 PostgreSQL 标记目录。不得共享运行目录。
 
 ## 迁移与验证
 
-停机 JSON/SQLite→新 PostgreSQL 数据库保留 ID、密码/令牌散列、授权、Agent 和未使用邀请。SQLite 在临时副本上读取/升级/重建派生索引，原文件字节不变；出现 journal/WAL/SHM 必须先完成原数据库恢复。目标库已初始化即拒绝覆盖。PostgreSQL 的全局 credential 唯一约束比历史本地存储更严格：多个站点复用 legacy token 时明确拒绝导入，要求先轮换重复凭据；不静默转换。portable restore 校验后清空 pending 邀请，防止历史备份复活已消费凭据；跨三后端保持同一规则。
+停机 SQLite→新 PostgreSQL 数据库保留 ID、密码/令牌散列、授权、Agent 和未使用邀请。SQLite 在临时副本上读取/升级/重建派生索引，原文件字节不变；出现 journal/WAL/SHM 必须先完成原数据库恢复。目标库已初始化即拒绝覆盖。PostgreSQL 的全局 credential 唯一约束比历史本地存储更严格：多个站点复用 legacy token 时明确拒绝导入，要求先轮换重复凭据；不静默转换。portable restore 校验后清空 pending 邀请，防止历史备份复活已消费凭据；跨 SQLite/PostgreSQL 两后端保持同一规则。
 
-CI 使用 PostgreSQL 15、18 隔离服务，每个测试创建独立随机数据库，测试 DSN 所指库只用于创建/销毁测试库，不删其 schema。覆盖并发写无丢失、回调一次执行、CAS/重建重试、并发最后管理员、唯一值交换、跨组织 FK、注入写失败、跨语句一致读、跨客户端游标、固定连接终止、持久运行标记、三后端备份恢复及真实 Agent HTTP/WS/SSE。完整控制面回归另以 PostgreSQL 后端运行。
+CI 使用 PostgreSQL 15、18 隔离服务，每个测试创建独立随机数据库，测试 DSN 所指库只用于创建/销毁测试库，不删其 schema。覆盖并发写无丢失、回调一次执行、CAS/重建重试、并发最后管理员、唯一值交换、跨组织 FK、注入写失败、跨语句一致读、跨客户端游标、固定连接终止、持久运行标记、SQLite/PostgreSQL 两后端备份恢复及真实 Agent HTTP/WS/SSE。完整控制面回归另以 PostgreSQL 后端运行。
 
 参考：[PostgreSQL 事务隔离](https://www.postgresql.org/docs/current/transaction-iso.html)、[显式锁](https://www.postgresql.org/docs/current/explicit-locking.html)、[数据库约束](https://www.postgresql.org/docs/current/ddl-constraints.html)。操作见 [PostgreSQL 手册](../postgres-operations.md)。

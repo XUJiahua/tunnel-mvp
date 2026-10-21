@@ -5,6 +5,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
 	"sync/atomic"
 	"testing"
@@ -13,13 +15,19 @@ import (
 	"github.com/XUJiahua/tunnel-mvp/internal/state"
 )
 
-func TestLiveJSONToSQLiteMigrationPreservesAccess(t *testing.T) {
+func TestSQLiteRestartPreservesAccess(t *testing.T) {
 	var handler atomic.Value
 	h := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handler.Load().(http.Handler).ServeHTTP(w, r) }))
-	c := config.Server{PublicURL: "http://" + h.Listener.Addr().String(), AccessURL: "http://apps.localhost:" + strconv.Itoa(h.Listener.Addr().(*net.TCPAddr).Port), DataDir: t.TempDir(), Storage: state.JSON}
+	c := config.Server{PublicURL: "http://" + h.Listener.Addr().String(), AccessURL: "http://apps.localhost:" + strconv.Itoa(h.Listener.Addr().(*net.TCPAddr).Port), DataDir: t.TempDir()}
 	s, err := New(c, testPassword)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(c.DataDir, "state.db")); err != nil {
+		t.Fatal("default backend did not create SQLite state", err)
+	}
+	if _, err := os.Stat(filepath.Join(c.DataDir, "state.json")); !os.IsNotExist(err) {
+		t.Fatal("default backend created JSON state", err)
 	}
 	handler.Store(s.Handler())
 	h.Start()
@@ -30,24 +38,20 @@ func TestLiveJSONToSQLiteMigrationPreservesAccess(t *testing.T) {
 		t.Fatalf("login: %s", b)
 	}
 	f.cookie = res.Cookies()[0]
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "migration works") }))
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "restart works") }))
 	defer upstream.Close()
-	site, token := f.site(t, "migrated")
+	site, token := f.site(t, "restarted")
 	f.agent(t, site, token, portOf(upstream.URL))
 	svc := f.service(t, site, "platform", upstream.URL)
 	_, login := f.member(t, nil, []string{svc.ID})
 	oldAccess, host, _ := f.grant(t, svc, login)
 	_, b = f.request(t, "GET", "/", nil, oldAccess, host)
-	if string(b) != "migration works" {
-		t.Fatal("pre-migration access failed")
+	if string(b) != "restart works" {
+		t.Fatal("pre-restart access failed")
 	}
 	// Retain the HTTP listener but stop the old control plane and release its
 	// directory lock. The same running Agent reconnects using its original token.
 	s.Close()
-	if _, err = state.MigrateJSON(c.DataDir); err != nil {
-		t.Fatal(err)
-	}
-	c.Storage = state.SQLite
 	next, err := New(c, "")
 	if err != nil {
 		t.Fatal(err)
@@ -61,21 +65,21 @@ func TestLiveJSONToSQLiteMigrationPreservesAccess(t *testing.T) {
 	}
 	res, b = f.request(t, "POST", "/api/login", map[string]string{"username": "member", "password": testPassword}, nil, "")
 	if res.StatusCode != 200 {
-		t.Fatalf("member password changed during migration: %s", b)
+		t.Fatalf("member password changed during restart: %s", b)
 	}
 	login = res.Cookies()[0]
 	_, b = f.request(t, "GET", "/api/services", nil, login, "")
 	services := mustJSON[[]Service](t, b)
 	if len(services) != 1 || services[0].ID != svc.ID {
-		t.Fatal("application grant or ID changed during migration")
+		t.Fatal("application grant or ID changed during restart")
 	}
 	access, newHost, _ := f.grant(t, svc, login)
 	if newHost != host {
 		t.Fatal("public application hostname changed")
 	}
 	res, b = f.request(t, "GET", "/", nil, access, newHost)
-	if res.StatusCode != 200 || string(b) != "migration works" {
-		t.Fatalf("migrated tunnel access: %d %s", res.StatusCode, b)
+	if res.StatusCode != 200 || string(b) != "restart works" {
+		t.Fatalf("restarted tunnel access: %d %s", res.StatusCode, b)
 	}
 }
 
