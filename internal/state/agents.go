@@ -4,29 +4,79 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 type AgentRegistration struct {
-	Policy           *AgentPolicy `json:"policy,omitempty"`
-	RequiresRotation bool         `json:"requiresRotation,omitempty"`
-	ID               string       `json:"id"`
-	SiteID           string       `json:"siteID"`
-	Name             string       `json:"name"`
-	TokenHash        string       `json:"tokenHash"`
-	Disabled         bool         `json:"disabled,omitempty"`
-	CreatedAt        time.Time    `json:"createdAt"`
+	Hostname          string           `json:"hostname,omitempty"`
+	AutomaticName     bool             `json:"automaticName,omitempty"`
+	AutomaticSiteName bool             `json:"automaticSiteName,omitempty"`
+	Enrollment        *AgentEnrollment `json:"enrollment,omitempty"`
+	Policy            *AgentPolicy     `json:"policy,omitempty"`
+	RequiresRotation  bool             `json:"requiresRotation,omitempty"`
+	ID                string           `json:"id"`
+	SiteID            string           `json:"siteID"`
+	Name              string           `json:"name"`
+	TokenHash         string           `json:"tokenHash"`
+	Disabled          bool             `json:"disabled,omitempty"`
+	CreatedAt         time.Time        `json:"createdAt"`
+}
+
+// AgentEnrollment contains non-secret setup information, never an Agent token.
+type AgentEnrollment struct {
+	RequestID string        `json:"requestID"`
+	Allow     []NetworkRule `json:"allow"`
+	ServiceID string        `json:"serviceID,omitempty"`
+	URL       string        `json:"url,omitempty"`
+	Completed bool          `json:"completed,omitempty"`
+}
+
+func ValidAgentHostname(host string) bool {
+	if host == "" || len(host) > 100 || !utf8.ValidString(host) || strings.TrimSpace(host) != host {
+		return false
+	}
+	for _, r := range host {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("._-", r) {
+			return false
+		}
+	}
+	return true
 }
 
 func ValidAgentID(id string) bool { return id != "legacy" && resourceID.MatchString(id) }
 func validateAgents(s *State) error {
 	counts := map[string]int{}
 	sites, ids, tokens := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	requests := map[string]bool{}
+	services := map[string]string{}
+	for _, svc := range s.Services {
+		services[svc.ID] = svc.SiteID
+	}
 	for _, site := range s.Sites {
 		sites[site.ID] = true
 		tokens[site.TokenHash] = true
 	}
 	for _, a := range s.Agents {
+		if a.Hostname != "" && !ValidAgentHostname(a.Hostname) || a.AutomaticSiteName && a.Enrollment == nil {
+			return fmt.Errorf("invalid Agent hostname or automatic site name")
+		}
+		if e := a.Enrollment; e != nil {
+			if !resourceID.MatchString(e.RequestID) || requests[e.RequestID] || len(e.Allow) == 0 || e.ServiceID != "" && services[e.ServiceID] != a.SiteID {
+				return fmt.Errorf("invalid Agent enrollment or application reference")
+			}
+			if e.URL != "" {
+				if _, err := ApplicationURL(e.URL); err != nil {
+					return fmt.Errorf("invalid Agent enrollment target")
+				}
+			}
+			if err := ValidateAgentPolicy(&AgentPolicy{Version: PolicyVersion(e.Allow), Allow: e.Allow}); err != nil {
+				return err
+			}
+			requests[e.RequestID] = true
+		}
 		if err := ValidateAgentPolicy(a.Policy); err != nil {
 			return err
 		}

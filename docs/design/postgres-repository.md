@@ -4,7 +4,7 @@
 
 ## 数据与事务
 
-使用纯 Go `github.com/lib/pq v1.12.3`。`tunnel_state` schema v2（从 v1 事务升级）保存授权模型 v10；portable backup 继续 v10，JSON/SQLite 格式不变。各实体以 JSONB payload 为规范数据，生成列提供用户名、OIDC issuer/subject、域名、资源和组织归属的数据库约束。grant、group member 与 credential 关系在同一事务维护。默认组织使用内部占位行，导出不包含它。数据库管理员仍是可信边界，不支持绕过 Repository 直接改表。
+使用纯 Go `github.com/lib/pq v1.12.3`。`tunnel_state` 当前 schema v3（从 v1/v2 事务升级）保存授权模型 v11；portable backup v11。Agent 接入新增 Agent payload 字段，模型 v10→v11 需要独占生命周期锁，拒绝与旧模型客户端混跑，见 [接入设计](agent-onboarding.md)。各实体以 JSONB payload 为规范数据，生成列提供用户名、OIDC issuer/subject、域名、资源和组织归属的数据库约束。grant、group member 与 credential 关系在同一事务维护。默认组织使用内部占位行，导出不包含它。数据库管理员仍是可信边界，不支持绕过 Repository 直接改表。
 
 每次变更先以 READ COMMITTED 锁定 singleton 修订行，再读取最新完整状态、调用变更函数、执行既有全量语义校验、写数据并递增修订号。等待锁的客户端读取上一事务提交后的状态。拒绝、校验错误、数据库写入/约束错误全部回滚；回调不会自动重放。唯一值交换使用延迟唯一约束，组织与资源引用由延迟外键约束。最后本地管理员保护在最新锁定状态上校验。
 

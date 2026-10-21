@@ -9,12 +9,14 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
 	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/XUJiahua/tunnel-mvp/internal/config"
 	"github.com/XUJiahua/tunnel-mvp/internal/diagnostics"
+	"github.com/XUJiahua/tunnel-mvp/internal/state"
 	"github.com/gorilla/websocket"
 )
 
@@ -177,6 +179,9 @@ func runConfigured(ctx context.Context, c config.Agent, token string, remote *Po
 	}
 	u.Path = "/tunnel/connect"
 	headers := http.Header{"Authorization": []string{"Bearer " + token}, "X-Tunnel-Site": []string{c.SiteID}, "X-Tunnel-Instance": []string{c.InstanceID}, "X-Tunnel-Version": []string{c.RuntimeVersion}, "X-Tunnel-Policy": []string{policyVersion}}
+	if hostname, err := os.Hostname(); err == nil && state.ValidAgentHostname(hostname) {
+		headers.Set("X-Tunnel-Hostname", hostname)
+	}
 	dialer := &websocket.Dialer{Proxy: http.ProxyFromEnvironment, HandshakeTimeout: 15 * time.Second}
 	delay := time.Second
 	for ctx.Err() == nil {

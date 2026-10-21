@@ -6,6 +6,7 @@ type Agent = {
   id: string;
   siteID: string;
   name: string;
+  hostname?: string;
   disabled: boolean;
   requiresRotation: boolean;
   legacy: boolean;
@@ -36,6 +37,8 @@ export function AgentsPanel({
     } | null>(null);
   const [editing, setEditing] = useState<Agent | null>(null),
     [rules, setRules] = useState("[]");
+  const [renaming, setRenaming] = useState<Agent | null>(null);
+  const [displayName, setDisplayName] = useState("");
   const generation = useRef(0);
   const load = useCallback(async () => {
     const g = ++generation.current;
@@ -53,6 +56,7 @@ export function AgentsPanel({
   useEffect(() => {
     setCredential(null);
     setEditing(null);
+    setRenaming(null);
     setError("");
     void load();
     const timer = setInterval(() => void load(), 5000);
@@ -127,10 +131,11 @@ export function AgentsPanel({
           </button>
           <form onSubmit={create} className="inline-form">
             <label className="field">
-              <span>实例名称</span>
+              <span>实例名称（可选）</span>
               <input
-                required
                 maxLength={100}
+                aria-label="实例名称"
+                placeholder="连接后自动使用主机名"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
@@ -189,6 +194,19 @@ export function AgentsPanel({
           </button>
         </form>
       )}
+      {renaming && <form onSubmit={(e) => {
+        e.preventDefault();
+        void mutate(async () => {
+          await api(`/sites/${site}/agents/${renaming.id}`, "PATCH", { name: displayName });
+          setRenaming(null);
+        });
+      }}>
+        <h3>修改设备显示名称</h3>
+        <p>主机名：{renaming.hostname || "尚未上报"}。名称留空时恢复自动使用主机名，不影响连接。</p>
+        <label className="field"><span>设备名称</span><input value={displayName} maxLength={100} placeholder={renaming.hostname || "连接后自动识别"} onChange={(e) => setDisplayName(e.target.value)} /></label>
+        <button className="primary" disabled={busy}>保存名称</button>
+        <button type="button" onClick={() => setRenaming(null)}>取消</button>
+      </form>}
       <div className="table-wrap">
         <table>
           <thead>
@@ -207,6 +225,7 @@ export function AgentsPanel({
                 <td>
                   {a.name}
                   <small>{a.id}</small>
+                  {a.hostname && <small>主机名：{a.hostname}</small>}
                 </td>
                 <td>
                   {a.requiresRotation
@@ -239,6 +258,7 @@ export function AgentsPanel({
                 <td>
                   {!a.legacy && (
                     <>
+                      <button className="secondary" disabled={busy} onClick={() => { setRenaming(a); setDisplayName(a.name); }}>修改名称</button>
                       <button
                         className="secondary"
                         disabled={busy}

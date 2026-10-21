@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import http from "node:http";
 
 const root = resolve(process.cwd(), "..");
-const consoleURL = "http://localhost:18080";
+let consoleURL: string, consolePort: number, upstreamURL: string, upstreamPort: number;
 const password = "browser-fixture-password-123";
 let dir: string;
 let server: ChildProcess;
@@ -31,14 +31,19 @@ async function stop(child?: ChildProcess) {
 }
 
 test.beforeAll(async () => {
+  const reservation = http.createServer();
+  await new Promise<void>((done) => reservation.listen(0, "127.0.0.1", done));
+  consolePort = (reservation.address() as { port: number }).port;
+  await new Promise<void>((done) => reservation.close(() => done()));
+  consoleURL = `http://localhost:${consolePort}`;
   dir = mkdtempSync(resolve(tmpdir(), "tunnel-e2e-"));
   writeFileSync(
     resolve(dir, "server.json"),
     JSON.stringify({
-      listen: "127.0.0.1:18080",
+      listen: `127.0.0.1:${consolePort}`,
       storage: process.env.TUNNEL_TEST_STORAGE || "json",
       publicURL: consoleURL,
-      accessURL: "http://apps.localhost:18080",
+      accessURL: `http://apps.localhost:${consolePort}`,
       dataDir: resolve(dir, "data"),
     }),
   );
@@ -62,7 +67,7 @@ test.beforeAll(async () => {
       res.writeHead(302, {
         "Set-Cookie":
           "demo_session=authenticated; Domain=internal.example; Path=/; HttpOnly",
-        Location: "http://127.0.0.1:3000/",
+        Location: upstreamURL + "/",
       });
       res.end();
       return;
@@ -72,7 +77,7 @@ test.beforeAll(async () => {
       return;
     }
     if (req.url !== "/login") {
-      res.writeHead(302, { Location: "http://127.0.0.1:3000/login" });
+      res.writeHead(302, { Location: upstreamURL + "/login" });
       res.end();
       return;
     }
@@ -80,7 +85,9 @@ test.beforeAll(async () => {
       '<!doctype html><h1>Internal platform sign in</h1><form action="/login" method="post"><label>Account<input name="account"></label><button>Sign in</button></form>',
     );
   });
-  await new Promise<void>((done) => upstream.listen(3000, "127.0.0.1", done));
+  await new Promise<void>((done) => upstream.listen(0, "127.0.0.1", done));
+  upstreamPort = (upstream.address() as { port: number }).port;
+  upstreamURL = `http://127.0.0.1:${upstreamPort}`;
 });
 
 test.afterAll(async () => {
@@ -100,22 +107,21 @@ test("enroll site, open and log in to internal app, enforce viewer permissions",
   await page.getByLabel("用户名", { exact: true }).fill("admin");
   await page.getByLabel("密码", { exact: true }).fill(password);
   await page.getByRole("button", { name: "登录控制台" }).click();
-  await page.getByRole("button", { name: "接入新站点" }).click();
-  await page.getByLabel("站点名称").fill("上海数据中心");
-  await page.getByRole("button", { name: "创建", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "上海数据中心 · Agent 接入" }),
-  ).toBeVisible();
-  const siteID = await page.locator(".token-value").nth(0).textContent();
-  const token = await page.locator(".token-value").nth(1).textContent();
-  if (!siteID || !token) throw new Error("Missing Agent credentials");
-  await page.getByRole("button", { name: "已安全保存" }).click();
+  await expect(page.locator(".profile")).toContainText("admin");
+  // Keep the legacy site-token compatibility path covered. The new UI-driven
+  // independent-device enrollment is exercised in onboarding.spec.ts.
+  const registration = await page.request.post(consoleURL + "/api/sites", {
+    headers: { Origin: consoleURL }, data: { name: "上海数据中心" },
+  });
+  expect(registration.status()).toBe(201);
+  const legacy = await registration.json();
+  const siteID: string = legacy.site.id, token: string = legacy.token;
   writeFileSync(
     resolve(dir, "agent.json"),
     JSON.stringify({
       serverURL: consoleURL,
       siteID,
-      allow: [{ cidr: "127.0.0.0/8", ports: [3000] }],
+      allow: [{ cidr: "127.0.0.0/8", ports: [upstreamPort] }],
     }),
   );
   agent = start(["agent", "-config", resolve(dir, "agent.json")], {
@@ -133,17 +139,16 @@ test("enroll site, open and log in to internal app, enforce viewer permissions",
     .toBe(true);
   await page.getByRole("button", { name: "刷新数据" }).click();
 
-  await page.getByRole("button", { name: "接入新站点" }).click();
-  await page.getByLabel("站点名称").fill("北京研发环境");
-  await page.getByRole("button", { name: "创建", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "北京研发环境 · Agent 接入" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "已安全保存" }).click();
+  const secondSite = await page.request.post(consoleURL + "/api/sites", {
+    headers: { Origin: consoleURL }, data: { name: "北京研发环境" },
+  });
+  expect(secondSite.status()).toBe(201);
+  await page.getByRole("button", { name: "刷新数据" }).click();
+  await expect(page.getByRole("heading", { name: "北京研发环境" })).toBeVisible();
   await page.getByRole("button", { name: "添加应用", exact: true }).click();
   await page.getByLabel("应用名称").fill("数据面控制台");
   await page.getByLabel("所属站点").selectOption(siteID);
-  await page.getByLabel("内网地址").fill("http://127.0.0.1:3000");
+  await page.getByLabel("内网地址").fill(upstreamURL);
   await page.getByRole("button", { name: "创建", exact: true }).click();
   await page.getByRole("button", { name: "检测连接", exact: true }).click();
   await expect(page.getByRole("button", { name: /HTTP 302/ })).toBeVisible();
@@ -154,7 +159,7 @@ test("enroll site, open and log in to internal app, enforce viewer permissions",
   await expect(
     app.getByRole("heading", { name: "Internal platform sign in" }),
   ).toBeVisible();
-  expect(app.url()).toContain(".apps.localhost:18080/login");
+  expect(app.url()).toContain(`.apps.localhost:${consolePort}/login`);
   await app.getByLabel("Account").fill("john");
   await app.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(

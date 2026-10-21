@@ -1,6 +1,6 @@
 # 状态存储、SQLite 与迁移设计
 
-本文记录截至 #22 的存储行为。第二批首次引入 Repository/SQLite，后续版本增加组织、Agent、增量写入和定向查询。历史批次说明不代表当前 schema 版本。
+本文记录当前开发分支的存储行为。第二批首次引入 Repository/SQLite，后续版本增加组织、Agent、增量写入和定向查询。历史批次说明不代表当前 schema 版本。
 
 ## 1. 决策
 
@@ -36,9 +36,9 @@ Server 和所有读取活动数据目录的离线命令，都持有该目录的�
 
 打开已有数据失败时绝不重新初始化管理员。启动在审计文件或其他后续步骤失败时也会关闭存储并释放锁。关闭存储是幂等操作，先关闭数据库再释放目录锁。
 
-## 4. SQLite schema v10
+## 4. SQLite schema v11
 
-数据库为 `state.db`，设置固定 `application_id = 0x54554e4c`（TUNL）与 `user_version = 10`。打开已有数据库时验证标识、版本、quick_check、外键与业务模型。未知版本、错误文件、缺表或损坏数据均拒绝启动，不自动降级或覆盖。
+数据库为 `state.db`，设置固定 `application_id = 0x54554e4c`（TUNL）与 `user_version = 11`。打开已有数据库时验证标识、版本、quick_check、外键与业务模型。未知版本、错误文件、缺表或损坏数据均拒绝启动，不自动降级或覆盖。
 
 | 表 | 内容与关键约束 |
 | --- | --- |
@@ -81,7 +81,7 @@ JSON 正常更新沿用临时文件写入/fsync/原子替换。新建目录默�
 
 ## 7. 可移植备份
 
-导出格式固定为：`format=tunnel-state`、`version=10`（继续读取 v1–v9）、UTC 导出时间、规范 JSON 状态的 SHA-256，以及完整 State。无论来源后端为何，都可恢复成 JSON 或 SQLite。
+导出格式固定为：`format=tunnel-state`、`version=11`（继续读取 v1–v10）、UTC 导出时间、规范 JSON 状态的 SHA-256，以及完整 State。无论来源后端为何，都可恢复成 JSON 或 SQLite。
 
 校验和用于发现意外修改，不是签名或来源认证。备份含密码/Agent 令牌散列和内部服务地址，不加密；操作者应按敏感数据保存。审计日志、配置文件、环境变量中的明文凭据、TLS/CA 和内存会话不包含在此文件中。
 
@@ -104,3 +104,5 @@ JSON 正常更新沿用临时文件写入/fsync/原子替换。新建目录默�
 监控批次 schema v6 新增应用健康字段；监控历史 monitor.db 和审计不在授权快照内，使用配对运维归档，见 [监控设计](monitoring-history.md)。
 
 当前版本演进：v7 Agent 实例、v8 远程策略、v9 会话连接模式、v10 有界角色委派；#16 增量写入、#21/#22 查询改造未提升 schema/backup v10。monitor schema v3 独立维护。
+
+Agent 接入批次将 schema/backup 提升到 v11，在 Agent payload 中持久化主机名、自动命名状态及非秘密接入配置。SQLite v10 在同一事务中加载、验证模型并推进版本，无额外列。旧记录保留已有名称与凭据。详见 [Agent 接入设计](agent-onboarding.md)。

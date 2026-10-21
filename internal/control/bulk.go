@@ -129,9 +129,7 @@ func (s *Server) bulkServices(w http.ResponseWriter, r *http.Request, actor User
 			return fmt.Errorf("application not found")
 		}
 		st.Services = kept
-		if !move {
-			pruneGrantReferences(st)
-		}
+		pruneGrantReferences(st)
 		return nil
 	})
 	if err != nil {

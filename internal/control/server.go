@@ -360,6 +360,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/me", s.require(false, s.profile))
 	mux.HandleFunc("GET /api/sites", s.require(false, s.listSites))
 	mux.HandleFunc("POST /api/sites", s.require(true, s.createSite))
+	mux.HandleFunc("POST /api/sites/enroll", s.require(true, s.createEnrollment))
+	mux.HandleFunc("PUT /api/sites/{id}/agents/{agentID}/enrollment", s.require(true, s.updateEnrollment))
+	mux.HandleFunc("GET /api/agent-download", s.agentDownload)
 	mux.HandleFunc("DELETE /api/sites/{id}", s.require(true, s.deleteSite))
 	mux.HandleFunc("POST /api/sites/{id}/rotate", s.require(true, s.rotateSite))
 	mux.HandleFunc("GET /api/services", s.require(false, s.listServices))
@@ -488,6 +491,14 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 	version := r.Header.Get("X-Tunnel-Version")
 	if len(version) > 128 {
 		version = version[:128]
+	}
+	if err := s.recordAgentHostname(r); err != nil {
+		if errors.Is(err, state.ErrAuthChanged) {
+			fail(w, 401, "invalid site/instance credentials")
+		} else {
+			fail(w, 503, "Agent identity storage unavailable")
+		}
+		return
 	}
 	var generation uint64
 	if s.cluster != nil {

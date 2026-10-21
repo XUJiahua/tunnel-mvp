@@ -1,5 +1,7 @@
 # Agent 接入交互原型
 
+真实产品实现见控制台“接入应用”与 [操作手册](agent-operations.md#首次接入应用)。下方保留设计阶段的模拟原型；其场景开关不代表真实故障检测。
+
 原型入口：`/prototypes/agent-onboarding.html?variant=B&start=1`。
 单文件源码：[agent-onboarding.html](../web/public/prototypes/agent-onboarding.html)。
 它沿用控制台的配色与站点布局，用合成数据演示接入流程，不调用业务 API。

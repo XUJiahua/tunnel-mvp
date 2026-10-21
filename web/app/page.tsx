@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { AgentsPanel } from "./agents";
+import { AgentOnboarding, type EnrolledAgent } from "./onboarding";
 import { MonitoringHistory } from "./history";
 import { ClusterPanel } from "./cluster";
 import { BulkApplications } from "./bulk";
@@ -232,6 +233,8 @@ export default function Home() {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
+  const [onboarding, setOnboarding] = useState<{ open: boolean; siteID?: string }>({ open: false });
+  const [agents, setAgents] = useState<EnrolledAgent[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -258,7 +261,7 @@ export default function Home() {
 
   const refresh = useCallback(
     async (u: User) => {
-      const [rawSites, rawServices, rawUsers, health, orgs] = await Promise.all(
+      const [rawSites, rawServices, rawUsers, health, orgs, rawAgents] = await Promise.all(
         [
           api<Site[]>("/sites"),
           api<Service[]>("/services"),
@@ -269,6 +272,8 @@ export default function Home() {
               : Promise.resolve([]),
           api<{ reports: Probe[] }>("/status"),
           api<{ id: string; name: string }[]>("/organizations"),
+          u.role === "admin" || u.permissions?.includes("sites:manage")
+            ? api<EnrolledAgent[]>("/agents") : Promise.resolve([]),
         ],
       );
       const owned = (v: { organizationID?: string }) =>
@@ -298,6 +303,7 @@ export default function Home() {
         return next;
       });
       setSites(a);
+      setAgents(rawAgents.filter((agent) => a.some((site) => site.id === agent.siteID)));
       setServices(b);
       setUsers(c);
       setConnected(true);
@@ -377,6 +383,8 @@ export default function Home() {
       setServices([]);
       setUsers([]);
       setEnrollment(null);
+      setOnboarding({ open: false });
+      setAgents([]);
       setEditor(null);
       setProbes({});
       setError("");
@@ -629,9 +637,11 @@ export default function Home() {
     ) && (
       <button
         className="primary"
+        data-onboarding-launch={type === "site" ? true : undefined}
         onClick={() => {
           setError("");
-          setDialog(type);
+          if (type === "site") setOnboarding({ open: true });
+          else setDialog(type);
         }}
       >
         <Icon name="plus" size={17} />
@@ -661,6 +671,9 @@ export default function Home() {
             <small>出站连接</small>
           </div>
           <div className="card-actions">
+            {permitted("sites:manage") && agents.some((a) => a.siteID === site.id && a.enrollment) && <button className="text-button" onClick={() => setOnboarding({ open: true, siteID: site.id })}>
+              {agents.some((a) => a.siteID === site.id && a.enrollment && !a.enrollment.completed) ? "继续接入 →" : "部署说明 / 修改名称"}
+            </button>}
             <button
               className="text-button"
               onClick={() => {
@@ -679,9 +692,9 @@ export default function Home() {
                 >
                   编辑
                 </button>
-                <button className="subtle" onClick={() => rotate(site)}>
-                  令牌
-                </button>
+                {!site.legacyDisabled && <button className="subtle" onClick={() => rotate(site)}>
+                  站点令牌
+                </button>}
                 <button
                   className="subtle danger"
                   onClick={() => remove("sites", site.id, site.name)}
@@ -821,6 +834,7 @@ export default function Home() {
                 setSiteFilter("");
                 setEditor(null);
                 setDialog(null);
+                setOnboarding({ open: false });
                 setProbes({});
               }}
             >
@@ -968,13 +982,13 @@ export default function Home() {
               <p>{titles[tab][1]}</p>
             </div>
             {tab === "sites"
-              ? addButton("site", "接入站点")
+              ? addButton("site", "接入应用")
               : tab === "services"
                 ? addButton("service", "添加应用")
                 : tab === "users"
                   ? addButton("user", "添加成员")
                   : tab === "overview"
-                    ? addButton("site", "接入新站点")
+                    ? addButton("site", "接入应用")
                     : null}
           </div>
           {error && (
@@ -1035,13 +1049,13 @@ export default function Home() {
               ) : (
                 <Empty
                   icon="server"
-                  title="从接入第一个站点开始"
+                  title="从连接第一个内网应用开始"
                   text={
                     admin
-                      ? "创建站点、部署 Agent，再添加内网应用。"
+                      ? "填写应用地址，部署 Agent，然后验证访问。"
                       : "请联系管理员为你分配站点权限。"
                   }
-                  action={addButton("site", "接入站点")}
+                  action={addButton("site", "开始接入")}
                 />
               )}
               <div className="section-heading">
@@ -1657,6 +1671,19 @@ export default function Home() {
           </div>
         </Modal>
       )}
+      {permitted("sites:manage") && <AgentOnboarding
+        key={`${user.id}:${organization}`}
+        open={onboarding.open}
+        siteID={onboarding.siteID}
+        organizationID={root ? organization : user.organizationID || "default"}
+        sites={sites}
+        services={services}
+        canManageApps={permitted("applications:manage")}
+        canAccessNewApps={root || !!user.permissions?.includes("applications:access")}
+        onClose={() => setOnboarding((previous) => ({ ...previous, open: false }))}
+        onChanged={() => refresh(user)}
+        onLaunch={(service) => void launch(service)}
+      />}
     </div>
   );
 }

@@ -12,6 +12,7 @@
 
 - [AI 开发工作流](docs/agent-development-workflow.md)、[开发环境准备](docs/development-environment.md)、[Worktree 预览](docs/worktree-preview.md)：Paseo 命令、隔离环境、cubbber.dev 域名与交付检查。
 
+- [Agent 接入](docs/agent-operations.md#首次接入应用)与[设计](docs/design/agent-onboarding.md)：从应用地址开始，主机名自动命名，部署、验证与恢复接入。
 - [操作手册](docs/operations.md)：升级、资源管理、权限、密码、ACL 重载、监控与备份。
 - [设计说明](docs/design/operations-and-access.md)：授权语义、会话撤销、连接池隔离和兼容性。
 - [存储设计](docs/design/storage.md)与[迁移/备份恢复手册](docs/storage-operations.md)：JSON / SQLite、目录锁与离线维护；[PostgreSQL 操作](docs/postgres-operations.md)提供数据库后端；[HA 配置](docs/ha-operations.md)说明显式集群与内部 mTLS。
@@ -126,19 +127,18 @@ export TUNNEL_ADMIN_PASSWORD
 
 打开 <http://localhost:8080>，使用 `admin` 和刚设置的密码登录。
 
-1. 点击“接入新站点”，保存站点 ID 和仅展示一次的 Agent 令牌。
-2. 在一个新终端中，根据接入弹窗或 `examples/agent.json` 创建 `agent.local.json`，替换 `siteID`，调整目标白名单。
-3. 运行一个本地测试 Web 服务，例如 `python3 -m http.server 3000 --bind 127.0.0.1`。
-4. 在 Agent 终端运行：
+1. 在一个新终端启动测试 Web 服务：`python3 -m http.server 3000 --bind 127.0.0.1`。
+2. 点击“接入应用”，填写 `http://127.0.0.1:3000`，选择部署方式并确认本地允许范围；不必提前命名。
+3. 下载生成的 `agent.local.json` 放到当前目录，并在 Agent 终端安全输入本次设备令牌：
 
 ```bash
 read -rs TUNNEL_AGENT_TOKEN
 export TUNNEL_AGENT_TOKEN
-./bin/tunnel agent --config agent.local.json
+./bin/tunnel agent --config agent.local.json --watch-config
 ```
 
-5. 在控制台添加应用，选择刚创建的站点，目标填 `http://127.0.0.1:3000`。
-6. 点击“检测连接”，再点击“打开”。浏览器会访问 `http://<应用ID>.apps.localhost:8080/`。
+4. 向导检测到设备上线后，默认显示运行主机名；继续检测应用并完成接入，按需修改名称。
+5. 点击“打开应用”。浏览器会访问 `http://<应用ID>.apps.localhost:8080/`。关闭或刷新后，可从站点卡片继续接入；遗失令牌时只重新生成该设备凭据。
 
 现代 Chromium 浏览器会将 `*.localhost` 解析到回环地址。若你的浏览器 / 操作系统不支持，请在 hosts 文件中添加具体的 `<应用ID>.apps.localhost`，或使用自己配置的通配 DNS。`curl` 可用 `--resolve '<应用ID>.apps.localhost:8080:127.0.0.1'` 指定解析。
 

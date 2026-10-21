@@ -2,6 +2,8 @@
 
 HA-3 构建支持显式 PostgreSQL 多控制面及跨节点 Agent 流。使用本阶段最终 CI 通过的构建；v0.1.1 及 HA-1/2 构建不能按此配置启动。HA-4 增加审计/指标来源汇聚、连接排空与滚动恢复自动化演练；使用 [PR #31](https://github.com/XUJiahua/tunnel-mvp/pull/31) 最终检查通过的构建。目标部署的外部 LB、数据库切换及 SLO 仍需单独验收。
 
+当前 Agent 接入版本将授权模型从 v10 提升为 v11；SQL schema v3 / cluster-v1 不变。本次模型升级不适用下文的旧版本滚动窗口，必须停止所有旧节点和 Repository 客户端，按 [PostgreSQL 升级说明](postgres-operations.md#agent-接入模型升级)备份及升级，不支持 v10/v11 混跑。
+
 ## 双节点部署
 
 可复现的单机容器/TLS/故障演练见[部署验收实验](ha-deployment-lab.md)，其中定向管理端口及实验数据库不用于公网生产部署。

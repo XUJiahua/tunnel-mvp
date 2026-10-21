@@ -2,9 +2,9 @@
 
 本手册适用于包含存储批次代码的构建。默认后端仍是 JSON；当前 Release 中的旧二进制不一定包含这些命令。先执行 `tunnel storage --help` 确认。
 
-当前授权存储使用 SQLite schema v10、backup v10，继续读取 backup v1–v9。已有 SQLite v1–v9 首次被 Server、inspect 或 export 打开时会事务升级；**先用支持 storage 的旧二进制导出，并备份停机目录，再换程序**。v0.1.1 没有 storage 命令，使用 [专项升级手册](upgrade-v0.1.1.md) 的整目录备份流程。失败不会留下部分 schema。回滚须使用升级前备份。详见 [OIDC 升级手册](oidc-operations.md)。
+当前授权存储使用 SQLite schema v11、backup v11，继续读取 backup v1–v10。已有 SQLite v1–v10 首次被 Server、inspect 或 export 打开时会事务升级；**先用支持 storage 的旧二进制导出，并备份停机目录，再换程序**。v0.1.1 没有 storage 命令，使用 [专项升级手册](upgrade-v0.1.1.md) 的整目录备份流程。失败不会留下部分 schema。回滚须使用升级前备份。详见 [OIDC 升级手册](oidc-operations.md)。
 
-PostgreSQL 是新增的单活数据库后端，独立 schema v2（事务升级 v1）/ 同一授权模型 v10；新部署、JSON/SQLite 迁移、三后端恢复与异常运行标记见 [PostgreSQL 手册](postgres-operations.md)。本页后续命令主要说明本地 JSON/SQLite。
+PostgreSQL 是新增的单活数据库后端，独立 schema v3（事务升级 v1/v2）/ 同一授权模型 v11；新部署、JSON/SQLite 迁移、三后端恢复与异常运行标记见 [PostgreSQL 手册](postgres-operations.md)。本页后续命令主要说明本地 JSON/SQLite。Agent 接入新增主机名、自动命名与接入配置，升级不改旧名称或令牌；PostgreSQL model 10→11 要求所有旧节点停止，不支持混合模型滚动升级。
 
 ## 1. 选择后端
 
