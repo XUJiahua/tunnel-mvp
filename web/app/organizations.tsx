@@ -106,7 +106,7 @@ export function OrganizationsPanel({
     return orgs.find((o) => o.id === (id || "default"))?.name || id;
   }
   return (
-    <>
+    <div className="panel-stack">
       <p className="permission-note">
         一个成员属于一个组织。组织角色只委派本组织管理能力；全局管理员可委派角色管理；组织操作员只能管理不超过自身能力的角色和成员。管理应用与访问应用分别授权。
       </p>
@@ -116,16 +116,16 @@ export function OrganizationsPanel({
         </p>
       )}
       {globalAdmin && (
-        <>
-          <form className="group-form" onSubmit={createOrg}>
+        <section className="section-stack" aria-label="组织管理">
+          <form className="form-stack" onSubmit={createOrg}>
             <h3>创建组织</h3>
             <label className="field">
               <span>组织名称</span>
               <input name="name" required maxLength={100} />
             </label>
-            <button className="primary" disabled={busy}>
+            <div className="form-actions"><button className="primary" disabled={busy}>
               创建组织
-            </button>
+            </button></div>
           </form>
           <div className="table-wrap">
             <table>
@@ -145,7 +145,7 @@ export function OrganizationsPanel({
                     </td>
                     <td>
                       {o.id !== "default" && (
-                        <>
+                        <div className="table-actions">
                           <button
                             className="subtle"
                             disabled={busy}
@@ -176,7 +176,7 @@ export function OrganizationsPanel({
                           >
                             删除空组织
                           </button>
-                        </>
+                        </div>
                       )}
                     </td>
                   </tr>
@@ -184,11 +184,12 @@ export function OrganizationsPanel({
               </tbody>
             </table>
           </div>
-        </>
+        </section>
       )}
+      <section className="section-stack" aria-label="角色管理">
       <form
         key={editing?.id || "new"}
-        className="group-form"
+        className="form-stack"
         onSubmit={saveRole}
       >
         <h3>{editing ? "编辑角色" : "创建角色"}</h3>
@@ -230,7 +231,7 @@ export function OrganizationsPanel({
             </label>
           ))}
         </fieldset>
-        <button className="primary" disabled={busy}>
+        <div className="form-actions"><button className="primary" disabled={busy}>
           {editing ? "保存角色" : "创建角色"}
         </button>
         {editing && (
@@ -242,6 +243,7 @@ export function OrganizationsPanel({
             取消编辑
           </button>
         )}
+        </div>
       </form>
       <div className="table-wrap">
         <table>
@@ -264,6 +266,7 @@ export function OrganizationsPanel({
                     "无管理能力"}
                 </td>
                 <td>
+                  <div className="table-actions">
                   <button
                     className="subtle"
                     disabled={busy || r.manageable === false}
@@ -288,16 +291,21 @@ export function OrganizationsPanel({
                   >
                     删除角色
                   </button>
+                  </div>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      </section>
+      <section className="section-stack" aria-label="成员角色">
+      <header className="section-header">
       <h3>成员角色</h3>
       <p className="muted">
         角色变更会让该成员全部设备退出。只能分配自身权限范围内的角色；更高权限的成员由全局管理员维护。
       </p>
+      </header>
       <div className="table-wrap">
         <table>
           <thead>
@@ -354,6 +362,7 @@ export function OrganizationsPanel({
           </tbody>
         </table>
       </div>
-    </>
+      </section>
+    </div>
   );
 }

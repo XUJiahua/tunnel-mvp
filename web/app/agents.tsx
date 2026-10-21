@@ -92,11 +92,13 @@ export function AgentsPanel({
   }
   const current = sites.find((s) => s.id === site);
   return (
-    <section className="agent-panel">
+    <section className="agent-panel section-stack">
+      <header className="section-header">
       <h2>Agent 实例</h2>
       <p>
         新连接分配到在线实例。已有连接固定使用原实例，故障后需要客户端重新连接。所有实例应能访问同一组应用。
       </p>
+      </header>
       {error && <p role="alert">{error}</p>}
       <label className="field">
         <span>Agent 所属站点</span>
@@ -114,7 +116,7 @@ export function AgentsPanel({
       </label>
       {current && (
         <>
-          <button
+          <div className="button-group"><button
             className="secondary"
             disabled={busy}
             onClick={() =>
@@ -128,8 +130,8 @@ export function AgentsPanel({
             {current.legacyDisabled
               ? "启用站点令牌兼容连接"
               : "禁用站点令牌兼容连接"}
-          </button>
-          <form onSubmit={create} className="inline-form">
+          </button></div>
+          <form onSubmit={create} className="form-stack form-surface">
             <label className="field">
               <span>实例名称（可选）</span>
               <input
@@ -140,14 +142,14 @@ export function AgentsPanel({
                 onChange={(e) => setName(e.target.value)}
               />
             </label>
-            <button className="primary" disabled={busy}>
+            <div className="form-actions"><button className="primary" disabled={busy}>
               登记 Agent
-            </button>
+            </button></div>
           </form>
         </>
       )}
       {credential && (
-        <div role="status" className="notice">
+        <div role="status" className="notice section-stack form-surface">
           <strong>
             凭据只显示本次，请保存到 Agent 配置与受保护的环境文件。
           </strong>
@@ -160,6 +162,7 @@ export function AgentsPanel({
       )}
       {editing && (
         <form
+          className="form-stack form-surface"
           onSubmit={(e) => {
             e.preventDefault();
             void mutate(async () => {
@@ -186,15 +189,15 @@ export function AgentsPanel({
               onChange={(e) => setRules(e.target.value)}
             />
           </label>
-          <button disabled={busy} className="primary">
+          <div className="form-actions"><button disabled={busy} className="primary">
             保存收紧策略
           </button>
-          <button type="button" onClick={() => setEditing(null)}>
+          <button type="button" className="secondary" onClick={() => setEditing(null)}>
             取消策略编辑
-          </button>
+          </button></div>
         </form>
       )}
-      {renaming && <form onSubmit={(e) => {
+      {renaming && <form className="form-stack form-surface" onSubmit={(e) => {
         e.preventDefault();
         void mutate(async () => {
           await api(`/sites/${site}/agents/${renaming.id}`, "PATCH", { name: displayName });
@@ -204,8 +207,8 @@ export function AgentsPanel({
         <h3>修改设备显示名称</h3>
         <p>主机名：{renaming.hostname || "尚未上报"}。名称留空时恢复自动使用主机名，不影响连接。</p>
         <label className="field"><span>设备名称</span><input value={displayName} maxLength={100} placeholder={renaming.hostname || "连接后自动识别"} onChange={(e) => setDisplayName(e.target.value)} /></label>
-        <button className="primary" disabled={busy}>保存名称</button>
-        <button type="button" onClick={() => setRenaming(null)}>取消</button>
+        <div className="form-actions"><button className="primary" disabled={busy}>保存名称</button>
+        <button type="button" className="secondary" onClick={() => setRenaming(null)}>取消</button></div>
       </form>}
       <div className="table-wrap">
         <table>
@@ -256,6 +259,7 @@ export function AgentsPanel({
                     : "本地模式 / 未应用"}
                 </td>
                 <td>
+                  <div className="table-actions">
                   {!a.legacy && (
                     <>
                       <button className="secondary" disabled={busy} onClick={() => { setRenaming(a); setDisplayName(a.name); }}>修改名称</button>
@@ -322,6 +326,7 @@ export function AgentsPanel({
                       </button>
                     </>
                   )}
+                  </div>
                 </td>
               </tr>
             ))}

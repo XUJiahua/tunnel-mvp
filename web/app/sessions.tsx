@@ -56,8 +56,8 @@ export function SessionsPanel({
     }
   }
   return (
-    <>
-      <div className="section-heading">
+    <div className="section-stack">
+      <div className="section-heading section-toolbar">
         <p className="muted">
           会话仅保留在当前 Server；IP
           为直连地址，不信任转发头。撤销会同时关闭该会话的应用连接。
@@ -132,6 +132,6 @@ export function SessionsPanel({
         </table>
       </div>
       {!sessions.length && <p className="muted">暂无活跃会话。</p>}
-    </>
+    </div>
   );
 }

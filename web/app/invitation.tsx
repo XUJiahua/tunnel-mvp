@@ -55,7 +55,7 @@ export function InvitationLanding({
   }
   return (
     <main className="invitation-page">
-      <form className="group-editor" onSubmit={accept}>
+      <form className="group-editor form-stack form-surface" onSubmit={accept}>
         <h1>接受成员邀请</h1>
         {info && (
           <>
@@ -95,7 +95,7 @@ export function InvitationLanding({
             {error}
           </p>
         )}
-        <div className="modal-actions">
+        <div className="form-actions">
           <button type="button" className="secondary" onClick={onCancel}>
             返回登录
           </button>

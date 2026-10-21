@@ -41,6 +41,27 @@ PostgreSQL 专项使用 `TUNNEL_TEST_POSTGRES_DSN`；它只运行名字匹配 Po
 直接执行旧命令会绕开该锁；多 worktree 日常使用统一入口。Git pre-commit 只检查暂存区空白错误，
 涉及开发脚本时增加基础设施测试；它不替代完整 CI，不设置每次推送都启动完整环境的重型 hook。
 
+## 控制台布局约定
+
+控制台使用 `web/app/globals.css` 中的 4 / 8 / 12 / 16 / 24 / 32 / 48px 间距变量。
+由父容器管理组件之间的间距，字段自身只负责标签、输入框与帮助文字；不要靠相邻组件各自的 margin 拼出布局。
+
+| 关系 | 统一规则 |
+| --- | --- |
+| 标签到输入框 / 同字段帮助文字 | 8px，`.field` |
+| 表单中的字段与字段组 | 16px，`.form-stack` |
+| 最后一个字段到提交按钮组 | 24px，`.form-stack > .form-actions` |
+| 同组按钮 | 12px，`.button-group` / `.form-actions` / `.table-actions` |
+| 表单到结果表格、同一分区内的内容块 | 24px，`.section-stack` |
+| 独立功能分区 | 32px，`.panel-stack` |
+| 分区标题到说明 | 8px，`.section-header` |
+| 表单面板内边距 | 桌面 24px、手机 16px，`.form-surface` |
+
+表单提交和取消放进同一个动作容器，表格内的多项动作也使用按钮组。
+筛选项使用 `.control-toolbar` 底部对齐；描述与操作使用 `.section-toolbar`，窄屏按组换行。
+权限复选列表用 `.grants`；普通输入字段组用 `.form-fieldset`，避免继承复选框宽度或列表限高。
+验收既要检查溢出、可达性，也要检查按钮与字段、表格、下一个标题的真实间距；覆盖管理员、组织角色、用户组、Agent、批量、监控、审计、登录设备及弹窗。
+
 ## 预览与验收
 
 首次 `make preview`；需要无公网依赖的环境时先选择 `make preview-local`。

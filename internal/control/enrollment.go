@@ -63,13 +63,18 @@ func enrollmentTarget(body enrollmentInput) (*url.URL, []state.NetworkRule, erro
 		cidrs = []string{"127.0.0.1/32", "::1/128"}
 	}
 	if len(cidrs) == 0 || len(cidrs) > 16 {
-		return nil, nil, fmt.Errorf("请明确填写 Agent 所在内网的允许网段，最多 16 条")
+		return nil, nil, fmt.Errorf("请填写应用服务器的 IP 地址或允许访问的网段，最多 16 条")
 	}
 	rules := []state.NetworkRule{}
 	for _, raw := range cidrs {
-		prefix, e := netip.ParsePrefix(strings.TrimSpace(raw))
+		raw = strings.TrimSpace(raw)
+		prefix, e := netip.ParsePrefix(raw)
+		if ip, ipErr := netip.ParseAddr(raw); ipErr == nil {
+			ip = ip.Unmap()
+			prefix, e = netip.PrefixFrom(ip, ip.BitLen()), nil
+		}
 		if e != nil {
-			return nil, nil, fmt.Errorf("允许网段必须使用 CIDR，例如 10.20.1.0/24")
+			return nil, nil, fmt.Errorf("请填写有效 IP 地址（例如 10.20.1.15）或网段（例如 10.20.1.0/24）")
 		}
 		rules = append(rules, state.NetworkRule{CIDR: prefix.Masked().String(), Host: host, Ports: ports})
 	}

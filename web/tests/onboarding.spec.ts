@@ -158,7 +158,7 @@ for (const width of [390, 320]) test(`onboarding at ${width}px keeps scope, scro
   await page.getByRole("button", { name: "接入应用", exact: true }).click();
   await page.getByRole("textbox", { name: "内网应用地址" }).fill("https://observability.research.internal.example.com:8443/grafana/");
   if (width === 320) await page.getByRole("button", { name: "Docker 容器" }).click();
-  await page.getByRole("textbox", { name: "本地允许网段" }).fill("10.20.1.0/24");
+  await page.getByRole("textbox", { name: "应用服务器 IP 地址", exact: true }).fill("10.20.1.0/24");
   await page.getByRole("checkbox", { name: "我确认 Agent" }).check();
   const created = page.waitForResponse((r) => r.url().endsWith("/api/sites/enroll") && r.request().method() === "POST");
   await page.getByRole("button", { name: "生成接入配置" }).click();
@@ -174,9 +174,187 @@ for (const width of [390, 320]) test(`onboarding at ${width}px keeps scope, scro
   await expect(page.getByRole("textbox", { name: "内网应用地址" })).toHaveValue("");
   await page.keyboard.press("Escape");
   await page.reload();
+  await page.getByRole("button", { name: "展开导航菜单", exact: true }).click();
   await page.locator("nav").getByRole("button", { name: /^站点/ }).click();
   await page.locator(".site-card").filter({ hasText: enrollment.site.id }).getByRole("button", { name: "继续接入" }).click();
   await expect(page.getByRole("heading", { name: "在内网机器上启动 Agent" })).toBeVisible();
   await expect(page.locator(".onboarding-summary")).toContainText("observability.research.internal.example.com");
   if (width === 320) await expect(page.getByRole("button", { name: "下载 Dockerfile" })).toBeVisible();
+});
+
+test("short desktop navigation scrolls, collapses and remembers its width", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 500 }); await login(page);
+  const scroll = page.locator(".sidebar-scroll");
+  const profile = await page.locator(".profile").boundingBox();
+  expect(profile!.y + profile!.height).toBeLessThanOrEqual(500);
+  await scroll.hover(); await page.mouse.wheel(0, 1200);
+  await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await expect(page.locator("nav").getByRole("button", { name: "审计日志", exact: true })).toBeInViewport();
+  const toggle = page.getByRole("button", { name: "收起侧边栏", exact: true });
+  await toggle.click();
+  const expand = page.getByRole("button", { name: "展开侧边栏", exact: true });
+  await expect(expand).toHaveAttribute("aria-expanded", "false");
+  expect((await page.locator(".sidebar").boundingBox())!.width).toBeLessThan(100);
+  await page.locator("nav").getByRole("button", { name: "站点", exact: true }).click();
+  await page.reload(); await expect(page.locator(".profile")).toContainText("admin");
+  await expect(expand).toBeVisible();
+  await expand.click(); expect((await page.locator(".sidebar").boundingBox())!.width).toBeGreaterThan(200);
+  await page.setViewportSize({ width: 900, height: 350 });
+  const sidebar = await page.locator(".sidebar").boundingBox(), button = await page.getByRole("button", { name: "收起侧边栏", exact: true }).boundingBox();
+  expect(button!.x + button!.width).toBeLessThanOrEqual(sidebar!.x + sidebar!.width);
+  const shortProfile = await page.locator(".profile").boundingBox();
+  expect(shortProfile!.y + shortProfile!.height).toBeLessThanOrEqual(350);
+});
+
+test("mobile navigation opens as a scrollable menu and returns to the page", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 500 }); await login(page);
+  const toggle = page.getByRole("button", { name: "展开导航菜单", exact: true });
+  await expect(page.locator("nav")).toBeHidden();
+  await toggle.click();
+  await expect(page.getByRole("button", { name: "收起导航菜单", exact: true })).toHaveAttribute("aria-expanded", "true");
+  const scroll = page.locator(".sidebar-scroll");
+  await scroll.hover(); await page.mouse.wheel(0, 1000);
+  await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await page.locator("nav").getByRole("button", { name: "审计日志", exact: true }).click();
+  await expect(page.locator("nav")).toBeHidden();
+  await expect(toggle).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("domain setup explains the server IP, validates before posting and creates an exact rule", async ({ page }) => {
+  await login(page); await page.getByRole("button", { name: "接入应用", exact: true }).click();
+  await page.getByRole("textbox", { name: "内网应用地址" }).fill("http://grafana.internal:3000");
+  const address = page.getByRole("textbox", { name: "应用服务器 IP 地址", exact: true });
+  await expect(address).toBeVisible();
+  await page.getByText("不知道 IP 地址？", { exact: true }).click();
+  await expect(page.locator(".onboarding-modal")).toContainText("nslookup");
+  let posts = 0; page.on("request", r => { if (r.url().endsWith("/api/sites/enroll") && r.method() === "POST") posts++; });
+  await page.getByRole("checkbox", { name: "我确认 Agent" }).check();
+  await page.getByRole("button", { name: "生成接入配置" }).click();
+  await expect(address).toHaveAttribute("aria-invalid", "true"); await expect(address).toBeFocused();
+  expect(posts).toBe(0);
+  await expect(page.locator(".onboarding-modal")).not.toContainText("创建结果不明确");
+  await address.fill("not-an-ip");
+  await page.getByRole("checkbox", { name: "我确认 Agent" }).check();
+  await page.getByRole("button", { name: "生成接入配置" }).click(); expect(posts).toBe(0);
+  await address.fill("10.20.1.15");
+  await page.getByRole("checkbox", { name: "我确认 Agent" }).check();
+  const created = page.waitForResponse(r => r.url().endsWith("/api/sites/enroll") && r.request().method() === "POST");
+  await page.getByRole("button", { name: "生成接入配置" }).click(); expect((await created).status()).toBe(201);
+  const config = await configDownload(page, "下载配置");
+  expect(config.allow).toEqual([{ cidr: "10.20.1.15/32", host: "grafana.internal", ports: [3000] }]);
+});
+
+test("definite rejection shows its message and an uncertain request can be retried without duplicates", async ({ page }) => {
+  await login(page); await page.getByRole("button", { name: "接入应用", exact: true }).click();
+  await page.getByRole("textbox", { name: "内网应用地址" }).fill(target);
+  await page.getByRole("checkbox", { name: "我确认 Agent" }).check();
+  await page.route("**/api/sites/enroll", route => route.fulfill({ status: 400, json: { error: "该应用地址不允许接入" } }));
+  await page.getByRole("button", { name: "生成接入配置" }).click();
+  await expect(page.locator(".onboarding-modal").getByRole("alert")).toHaveText("该应用地址不允许接入");
+  await page.unroute("**/api/sites/enroll");
+  let firstID: string | undefined;
+  await page.route("**/api/sites/enroll", async route => { firstID = route.request().postDataJSON().requestID; await route.abort("failed"); });
+  await page.getByRole("button", { name: "生成接入配置" }).click();
+  await expect(page.locator(".onboarding-modal").getByRole("alert")).toContainText("创建结果暂未确认");
+  await page.unroute("**/api/sites/enroll");
+  const created = page.waitForResponse(r => r.url().endsWith("/api/sites/enroll") && r.request().method() === "POST");
+  await page.getByRole("button", { name: "生成接入配置" }).click();
+  const response = await created; expect(response.request().postDataJSON().requestID).toBe(firstID); expect(response.status()).toBe(201);
+});
+
+test("returning from deployment edits the address without saving or keeping the old scroll", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await login(page); await begin(page);
+  await expect(page.getByRole("button", { name: "检查 Agent 连接", exact: true })).toBeEnabled();
+  await page.locator(".onboarding-scroll").evaluate(el => { el.scrollTop = el.scrollHeight; });
+  let writes = 0;
+  page.on("request", request => { if (request.method() === "PUT" && request.url().endsWith("/enrollment")) writes++; });
+  await page.getByRole("button", { name: "上一步", exact: true }).click();
+  await expect(page.getByRole("button", { name: "生成接入配置" })).toBeEnabled({ timeout: 1500 });
+  expect(writes).toBe(0);
+  await expect(page.getByRole("heading", { name: "你想访问哪个内网应用？" })).toBeInViewport();
+  await page.getByRole("textbox", { name: "内网应用地址" }).fill(target + "/edited");
+  await page.getByRole("checkbox", { name: "我确认 Agent" }).check();
+  await page.getByRole("button", { name: "生成接入配置" }).click();
+  await expect(page.getByRole("button", { name: "检查 Agent 连接", exact: true })).toBeEnabled();
+  expect(writes).toBe(1);
+  await expect(page.locator(".onboarding-summary")).toContainText("/edited");
+});
+
+test("batch drafts survive panel switches and warn before leaving the page", async ({ page }) => {
+  await login(page);
+  await page.getByRole("button", { name: "批量应用", exact: true }).click();
+  await page.getByLabel("批量应用名称 1", { exact: true }).fill("未提交的应用");
+  await page.getByLabel("批量内网地址 1", { exact: true }).fill(target);
+  await page.getByRole("button", { name: "增加一行", exact: true }).click();
+  await page.getByLabel("批量应用名称 2", { exact: true }).fill("第二个草稿");
+  await page.getByRole("button", { name: "站点", exact: true }).click();
+  await page.getByRole("button", { name: "批量应用", exact: true }).click();
+  await expect(page.getByLabel("批量应用名称 1", { exact: true })).toHaveValue("未提交的应用");
+  await expect(page.getByLabel("批量内网地址 1", { exact: true })).toHaveValue(target);
+  await expect(page.getByLabel("批量应用名称 2", { exact: true })).toHaveValue("第二个草稿");
+  const leave = page.waitForEvent("dialog");
+  void page.evaluate(() => window.location.reload()).catch(() => null);
+  const warning = await leave;
+  expect(warning.type()).toBe("beforeunload");
+  await warning.dismiss();
+  await expect(page.getByLabel("批量应用名称 2", { exact: true })).toHaveValue("第二个草稿");
+});
+
+test("console location restores the panel and filter and supports browser history", async ({ page }) => {
+  await login(page);
+  await page.getByRole("button", { name: "应用", exact: true }).click();
+  await page.getByPlaceholder("搜索应用、站点或地址…").fill("navigation-search");
+  await expect(page).toHaveURL(/view=services/);
+  await page.reload(); await expect(page.locator("h1")).toHaveText("应用");
+  await expect(page.getByPlaceholder("搜索应用、站点或地址…")).toHaveValue("navigation-search");
+  await page.getByRole("button", { name: "站点", exact: true }).click();
+  await page.goBack(); await expect(page.locator("h1")).toHaveText("应用");
+  await expect(page.getByPlaceholder("搜索应用、站点或地址…")).toHaveValue("navigation-search");
+  await page.goForward(); await expect(page.locator("h1")).toHaveText("站点");
+});
+
+test("batch drafts stay in their organization and are cleared on logout", async ({ page }) => {
+  await login(page);
+  const organization = await api(page, "/organizations", "POST", { name: "草稿隔离回归" });
+  await page.getByRole("button", { name: "刷新数据", exact: true }).click();
+  const scope = page.getByRole("combobox", { name: "组织范围", exact: true });
+  await expect(scope.locator(`option[value="${organization.id}"]`)).toHaveCount(1);
+  await page.getByRole("button", { name: "批量应用", exact: true }).click();
+  const name = page.getByLabel("批量应用名称 1", { exact: true });
+  await name.fill("默认组织草稿");
+  await scope.selectOption(organization.id);
+  await expect(name).toHaveValue("");
+  await name.fill("另一个组织草稿");
+  await scope.selectOption("default");
+  await expect(name).toHaveValue("默认组织草稿");
+  page.once("dialog", dialog => dialog.dismiss());
+  await page.getByRole("button", { name: "退出登录", exact: true }).click();
+  await expect(name).toHaveValue("默认组织草稿");
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "退出登录", exact: true }).click();
+  await expect(page.getByRole("button", { name: "登录控制台", exact: true })).toBeVisible();
+  await login(page);
+  await page.getByRole("button", { name: "批量应用", exact: true }).click();
+  await expect(name).toHaveValue("");
+  await scope.selectOption(organization.id);
+  await expect(name).toHaveValue("");
+  await expect(page).toHaveURL(new RegExp(`org=${organization.id}`));
+  await page.reload();
+  await expect(scope).toHaveValue(organization.id);
+  await expect(page.locator("h1")).toHaveText("批量应用");
+});
+
+test("only platforms with a downloadable Agent can be selected", async ({ page }) => {
+  await login(page); await begin(page);
+  const binary = await api(page, "/agent-download");
+  const platform = page.getByRole("combobox", { name: "运行平台", exact: true });
+  await expect(platform).toHaveValue(`${binary.os}_${binary.arch}`);
+  for (const value of ["linux_amd64", "linux_arm64", "darwin_arm64", "darwin_amd64", "windows_amd64", "windows_arm64"]) {
+    const option = platform.locator(`option[value="${value}"]`);
+    if (value === `${binary.os}_${binary.arch}`) await expect(option).toHaveJSProperty("disabled", false);
+    else await expect(option).toHaveJSProperty("disabled", true);
+  }
+  await expect(page.getByRole("link", { name: "下载 Agent", exact: true })).toBeVisible();
 });

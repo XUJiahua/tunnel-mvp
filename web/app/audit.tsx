@@ -95,8 +95,8 @@ export function AuditPanel() {
     );
   }
   return (
-    <>
-      <form className="audit-filters" onSubmit={submit}>
+    <div className="section-stack">
+      <form className="audit-filters control-toolbar" onSubmit={submit}>
         {cluster && input("nodeID", "来源节点")}
         {input("event", "事件类型")}
         {input("siteID", "站点 ID")}
@@ -166,14 +166,14 @@ export function AuditPanel() {
       </div>
       {!entries.length && <p className="muted">没有匹配的审计记录。</p>}
       {cursor && (
-        <button
+        <div className="button-group"><button
           className="secondary"
           disabled={busy}
           onClick={() => void load(true)}
         >
           加载更早记录
-        </button>
+        </button></div>
       )}
-    </>
+    </div>
   );
 }

@@ -77,8 +77,8 @@ export function MonitoringHistory({ services }: { services: Service[] }) {
       )
       .join(" ");
   return (
-    <>
-      <div className="history-controls">
+    <div className="section-stack">
+      <div className="history-controls control-toolbar">
         <label className="field">
           <span>监控应用</span>
           <select
@@ -222,6 +222,6 @@ export function MonitoringHistory({ services }: { services: Service[] }) {
           </div>
         </>
       )}
-    </>
+    </div>
   );
 }

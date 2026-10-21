@@ -3,21 +3,23 @@ import { FormEvent, useState } from "react";
 import { api } from "./api";
 type Site = { id: string; name: string };
 type Service = { id: string; name: string; siteID: string; url: string };
+export type BulkRow = { name: string; url: string; siteID: string };
 export function BulkApplications({
   sites,
   services,
   onChanged,
+  rows,
+  setRows,
 }: {
   sites: Site[];
   services: Service[];
   onChanged: () => void;
+  rows: BulkRow[];
+  setRows: (rows: BulkRow[]) => void;
 }) {
   const [selected, setSelected] = useState<string[]>([]),
     [destination, setDestination] = useState(sites[0]?.id || "");
-  const [rows, setRows] = useState([
-      { name: "", url: "", siteID: sites[0]?.id || "" },
-    ]),
-    [error, setError] = useState(""),
+  const [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false);
   const ids = selected.filter((id) => services.some((s) => s.id === id));
@@ -61,7 +63,7 @@ export function BulkApplications({
     }
   }
   return (
-    <>
+    <div className="panel-stack">
       <p className="permission-note">
         每次最多 100
         个应用，全部成功后一起保存。迁移只在同一组织内进行，保留应用 ID
@@ -73,10 +75,10 @@ export function BulkApplications({
         </p>
       )}
       {notice && <p role="status">{notice}</p>}
-      <form className="group-form" onSubmit={submit}>
+      <form className="bulk-form form-stack" onSubmit={submit}>
         <h3>批量添加应用</h3>
         {rows.map((row, i) => (
-          <fieldset className="grants" key={i}>
+          <fieldset className="bulk-row" key={i}>
             <legend>应用 {i + 1}</legend>
             <label className="field">
               <span>批量应用名称 {i + 1}</span>
@@ -142,7 +144,7 @@ export function BulkApplications({
             )}
           </fieldset>
         ))}
-        <button
+        <div className="form-actions"><button
           className="secondary"
           type="button"
           disabled={busy || rows.length >= 100}
@@ -158,7 +160,13 @@ export function BulkApplications({
         <button className="primary" disabled={busy || !sites.length}>
           批量创建
         </button>
+        {rows.some(row => row.name.trim() || row.url.trim()) && <button type="button" className="secondary" disabled={busy} onClick={() => {
+          if (window.confirm("清空所有未提交的批量应用输入？")) setRows([{ name: "", url: "", siteID: sites[0]?.id || "" }]);
+        }}>清空草稿</button>}
+        </div>
+        {rows.some(row => row.name.trim() || row.url.trim()) && <p className="muted small bulk-draft-note">未提交的输入会在本次登录中保留，切换页面后可以继续填写。刷新、关闭页面或退出登录前请先提交。</p>}
       </form>
+      <section className="section-stack" aria-label="批量迁移与删除">
       <h3>批量迁移与删除</h3>
       <label className="field">
         <span>迁移到站点</span>
@@ -175,7 +183,7 @@ export function BulkApplications({
           ))}
         </select>
       </label>
-      <div className="row-actions">
+      <div className="row-actions bulk-selection-actions">
         <span>已选择 {ids.length} 个应用</span>
         <button
           className="secondary"
@@ -230,6 +238,7 @@ export function BulkApplications({
           </tbody>
         </table>
       </div>
-    </>
+      </section>
+    </div>
   );
 }

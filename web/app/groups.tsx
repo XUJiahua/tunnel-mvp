@@ -115,8 +115,9 @@ export function GroupsPanel({
     }
   }
   return (
-    <>
-      <div className="section-heading">
+    <div className="panel-stack">
+      <section className="section-stack" aria-label="用户组管理">
+      <div className="section-heading section-toolbar">
         <p className="muted">
           用户的直接授权与所有用户组授权取并集。组变更会立即关闭失去权限的连接。
         </p>
@@ -150,7 +151,7 @@ export function GroupsPanel({
       )}
       {link && (
         <div className="info-strip">
-          <div>
+          <div className="section-header">
             <strong>邀请链接（仅本次展示）</strong>
             <p className="invite-link">{link}</p>
             <p>请通过可信渠道交给成员。链接可使用一次；成员自行设置密码。</p>
@@ -162,7 +163,7 @@ export function GroupsPanel({
       )}
       {(editing !== undefined || inviting) && (
         <form
-          className="group-editor"
+          className="group-editor form-stack form-surface"
           onSubmit={save}
           key={inviting ? "invite" : editing?.id || "new"}
         >
@@ -228,7 +229,7 @@ export function GroupsPanel({
             services={services}
             user={editing ? { ...editing, username: editing.name } : undefined}
           />
-          <div className="modal-actions">
+          <div className="form-actions">
             <button
               type="button"
               className="secondary"
@@ -272,6 +273,7 @@ export function GroupsPanel({
                   {g.siteIDs?.length || 0} / {g.serviceIDs?.length || 0}
                 </td>
                 <td>
+                  <div className="table-actions">
                   <button
                     className="subtle"
                     onClick={() => {
@@ -288,12 +290,15 @@ export function GroupsPanel({
                   >
                     删除用户组
                   </button>
+                  </div>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      </section>
+      <section className="section-stack" aria-label="成员邀请">
       <h2>待使用邀请</h2>
       <div className="table-wrap">
         <table>
@@ -324,6 +329,7 @@ export function GroupsPanel({
           </tbody>
         </table>
       </div>
-    </>
+      </section>
+    </div>
   );
 }

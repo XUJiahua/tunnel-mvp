@@ -72,7 +72,8 @@ export function AdministratorsPanel({
     );
   }
   return (
-    <>
+    <div className="panel-stack">
+      <section className="section-stack" aria-label="管理员身份验证">
       <p className="permission-note">
         全局管理员拥有全部站点和成员的管理与访问权限。系统始终保留至少一个启用的本地密码管理员；请为每位管理员创建独立账号。
       </p>
@@ -91,7 +92,9 @@ export function AdministratorsPanel({
         </p>
       )}
       {notice && <p role="status">{notice}</p>}
-      <form onSubmit={create} className="group-form">
+      </section>
+      <section className="section-stack" aria-label="管理员管理">
+      <form onSubmit={create} className="form-stack">
         <h3>新增管理员</h3>
         <label className="field">
           <span>新管理员用户名</span>
@@ -108,9 +111,9 @@ export function AdministratorsPanel({
             autoComplete="new-password"
           />
         </label>
-        <button className="primary" disabled={busy || !secret}>
+        <div className="form-actions"><button className="primary" disabled={busy || !secret}>
           创建管理员
-        </button>
+        </button></div>
       </form>
       <div className="table-wrap">
         <table>
@@ -130,7 +133,7 @@ export function AdministratorsPanel({
                   {m.disabled ? " · 已停用" : ""}
                 </td>
                 <td>
-                  {m.role === "admin" ? (
+                  <div className="table-actions">{m.role === "admin" ? (
                     <>
                       <button
                         className="subtle"
@@ -168,13 +171,14 @@ export function AdministratorsPanel({
                         提升为管理员
                       </button>
                     )
-                  )}
+                  )}</div>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-    </>
+      </section>
+    </div>
   );
 }

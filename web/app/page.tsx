@@ -13,7 +13,8 @@ import { AgentsPanel } from "./agents";
 import { AgentOnboarding, type EnrolledAgent } from "./onboarding";
 import { MonitoringHistory } from "./history";
 import { ClusterPanel } from "./cluster";
-import { BulkApplications } from "./bulk";
+import { BulkApplications, type BulkRow } from "./bulk";
+import { useConsoleNavigation } from "./console-navigation";
 import { OrganizationsPanel } from "./organizations";
 import { AdministratorsPanel } from "./administrators";
 import { GroupsPanel } from "./groups";
@@ -82,6 +83,7 @@ type Enrollment = { id: string; name: string; token: string };
 
 function Icon({ name, size = 20 }: { name: string; size?: number }) {
   const paths: Record<string, ReactNode> = {
+    panel: (<><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M9 3v18M14 9l3 3-3 3" /></>),
     grid: (
       <>
         <rect x="3" y="3" width="7" height="7" rx="1.5" />
@@ -206,7 +208,7 @@ function Modal({
           ×
         </button>
       </div>
-      {children}
+      <div className="section-stack">{children}</div>
     </dialog>
   );
 }
@@ -220,13 +222,19 @@ export default function Home() {
   const [organizations, setOrganizations] = useState<
     { id: string; name: string }[]
   >([]);
-  const [organization, setOrganization] = useState("default");
   const [inviteToken, setInviteToken] = useState("");
   const [memberAuth, setMemberAuth] = useState("local");
   const [user, setUser] = useState<User | null>(null);
   const [booting, setBooting] = useState(true);
   const [connected, setConnected] = useState(true);
-  const [tab, setTab] = useState("overview");
+  const { tab, setTab, search, setSearch, siteFilter, setSiteFilter, organization, setOrganization } = useConsoleNavigation();
+  const [bulkDrafts, setBulkDrafts] = useState<Record<string, BulkRow[]>>({});
+  const refreshGeneration = useRef(0);
+  const [navigationCollapsed, setNavigationCollapsed] = useState(false);
+  const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
+  const [smallScreen, setSmallScreen] = useState(false);
+  const navigationToggle = useRef<HTMLButtonElement>(null);
+
   const [sites, setSites] = useState<Site[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   const [users, setUsers] = useState<User[]>([]);
@@ -238,8 +246,6 @@ export default function Home() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const [search, setSearch] = useState("");
-  const [siteFilter, setSiteFilter] = useState("");
   const [probes, setProbes] = useState<Record<string, Probe>>({});
   const [diagnostic, setDiagnostic] = useState<{
     service: Service;
@@ -247,7 +253,12 @@ export default function Home() {
   } | null>(null);
   const [probing, setProbing] = useState("");
   const [opening, setOpening] = useState("");
+  const navigationExpanded = smallScreen ? mobileNavigationOpen : !navigationCollapsed;
+  const navigationLabel = smallScreen
+    ? mobileNavigationOpen ? "收起导航菜单" : "展开导航菜单"
+    : navigationCollapsed ? "展开侧边栏" : "收起侧边栏";
   const root = user?.role === "admin";
+  const bulkScope = `${user?.id || ""}:${root ? organization : user?.organizationID || "default"}`;
   const permitted = (p: string) => !!root || !!user?.permissions?.includes(p);
   const admin =
     !!root ||
@@ -257,10 +268,50 @@ export default function Home() {
   const sessionExpired = useCallback(() => {
     setUser(null);
     setTab("overview");
+  }, [setTab]);
+
+  useEffect(() => { setBulkDrafts({}); }, [user?.id]);
+  useEffect(() => {
+    if (!user) return;
+    const permissions: Record<string, string> = {
+      agents: "sites:manage", users: "members:manage", groups: "groups:manage",
+      bulk: "applications:manage", organizations: "roles:manage", audit: "audit:read",
+    };
+    if (!root && (tab === "administrators" || permissions[tab] && !user.permissions?.includes(permissions[tab]))) setTab("overview", true);
+    if (!root && organization !== (user.organizationID || "default")) setOrganization(user.organizationID || "default", true);
+    if (root && organizations.length && !organizations.some(org => org.id === organization)) setOrganization(organizations[0].id, true);
+  }, [user, root, tab, organization, organizations, setTab, setOrganization]);
+  const hasBulkDraft = Object.values(bulkDrafts).some(rows => rows.some(row => row.name.trim() || row.url.trim()));
+  useEffect(() => {
+    if (!user || !hasBulkDraft) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [user, hasBulkDraft]);
+
+  useEffect(() => {
+    try { setNavigationCollapsed(localStorage.getItem("tunnel.navigation.v1.collapsed") === "true"); } catch { /* Navigation preferences are optional. */ }
+    const media = window.matchMedia("(max-width: 800px)");
+    const resize = () => setSmallScreen(media.matches);
+    resize();
+    media.addEventListener("change", resize);
+    return () => media.removeEventListener("change", resize);
   }, []);
+
+
+  function toggleNavigation() {
+    if (smallScreen) { setMobileNavigationOpen((open) => !open); return; }
+    const collapsed = !navigationCollapsed;
+    setNavigationCollapsed(collapsed);
+    try { localStorage.setItem("tunnel.navigation.v1.collapsed", String(collapsed)); } catch { /* Keep the current page usable without storage. */ }
+  }
 
   const refresh = useCallback(
     async (u: User) => {
+      const generation = ++refreshGeneration.current;
       const [rawSites, rawServices, rawUsers, health, orgs, rawAgents] = await Promise.all(
         [
           api<Site[]>("/sites"),
@@ -276,6 +327,7 @@ export default function Home() {
             ? api<EnrolledAgent[]>("/agents") : Promise.resolve([]),
         ],
       );
+      if (generation !== refreshGeneration.current) return;
       const owned = (v: { organizationID?: string }) =>
         u.role !== "admin" || (v.organizationID || "default") === organization;
       const a = rawSites.filter(owned),
@@ -325,6 +377,7 @@ export default function Home() {
     return () => window.removeEventListener("hashchange", read);
   }, []);
   useEffect(() => {
+    let active = true;
     api<typeof authOptions>("/auth/options")
       .then(setAuthOptions)
       .catch(() => {});
@@ -336,11 +389,13 @@ export default function Home() {
     }
     api<User>("/me")
       .then(async (u) => {
+        if (!active) return;
         setUser(u);
         await refresh(u);
       })
       .catch(() => {})
-      .finally(() => setBooting(false));
+      .finally(() => { if (active) setBooting(false); });
+    return () => { active = false; refreshGeneration.current++; };
   }, [refresh]);
   useEffect(() => {
     if (!user) return;
@@ -374,10 +429,12 @@ export default function Home() {
     }
   }
   async function logout() {
+    if (hasBulkDraft && !window.confirm("还有未提交的批量应用，退出登录会丢失这些输入。确定退出？")) return;
     try {
       await api("/logout", "POST");
       setUser(null);
       setTab("overview");
+      setSearch("");
       setSiteFilter("");
       setSites([]);
       setServices([]);
@@ -585,7 +642,7 @@ export default function Home() {
             <span className="eyebrow">WELCOME BACK</span>
             <h2>登录控制台</h2>
             <p className="muted">从这里，进入你的内网工作空间。</p>
-            <form onSubmit={login}>
+            <form className="form-stack" onSubmit={login}>
               <Field label="用户名">
                 <input
                   name="username"
@@ -609,10 +666,10 @@ export default function Home() {
                   {error}
                 </p>
               )}
-              <button className="primary full" disabled={busy}>
+              <div className="form-actions"><button className="primary full" disabled={busy}>
                 {busy ? "正在验证…" : "登录控制台"}
                 <Icon name="arrow" size={17} />
-              </button>
+              </button></div>
             </form>
             {authOptions.oidc && (
               <a className="secondary full oidc-login" href="/auth/oidc/start">
@@ -812,98 +869,116 @@ export default function Home() {
   );
 
   return (
-    <div className="shell">
-      <aside className="sidebar">
-        <Logo />
-        <div className="workspace">
-          <span className="workspace-avatar">T</span>
-          <div>
-            <strong>我的工作空间</strong>
-            <small>自托管控制面</small>
-          </div>
-          <span className="version">MVP</span>
+    <div className={`shell${navigationCollapsed ? " navigation-collapsed" : ""}${mobileNavigationOpen ? " mobile-navigation-open" : ""}`}>
+      <aside className="sidebar" aria-label="主导航">
+        <div className="sidebar-header">
+          <Logo />
+          <button ref={navigationToggle} type="button" className="icon-button sidebar-toggle"
+            aria-label={navigationLabel} title={navigationLabel}
+            aria-expanded={navigationExpanded}
+            aria-controls="workspace-navigation" onClick={toggleNavigation}>
+            <Icon name="panel" size={19} />
+          </button>
         </div>
-        {root && (
-          <label className="field">
-            <span>组织范围</span>
-            <select
-              aria-label="组织范围"
-              value={organization}
-              onChange={(e) => {
-                setOrganization(e.target.value);
-                setSiteFilter("");
-                setEditor(null);
-                setDialog(null);
-                setOnboarding({ open: false });
-                setProbes({});
-              }}
-            >
-              {organizations.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <span className="nav-label">工作空间</span>
-        <nav>
-          {[
-            ["overview", "grid", "概览"],
-            ["sites", "server", "站点"],
-            ["services", "apps", "应用"],
-            ["sessions", "shield", "登录设备"],
-            ["history", "grid", "监控历史"],
-            ...(permitted("sites:manage")
-              ? [["agents", "server", "Agent 实例"]]
-              : []),
-            ...(permitted("members:manage")
-              ? [["users", "users", "访问权限"]]
-              : []),
-            ...(permitted("groups:manage")
-              ? [["groups", "users", "用户组与邀请"]]
-              : []),
-            ...(permitted("applications:manage")
-              ? [["bulk", "apps", "批量应用"]]
-              : []),
-            ...(permitted("roles:manage")
-              ? [["organizations", "grid", "组织与角色"]]
-              : []),
-            ...(root ? [["administrators", "shield", "管理员"]] : []),
-            ...(permitted("audit:read")
-              ? [["audit", "shield", "审计日志"]]
-              : []),
-          ].map(([key, icon, label]) => (
-            <button
-              key={key}
-              className={tab === key ? "active" : ""}
-              onClick={() => {
-                setTab(key);
-                setSearch("");
-                setSiteFilter("");
-              }}
-            >
-              <Icon name={icon} />
-              {label}
-              {key === "sites" && <span>{sites.length}</span>}
-              {key === "services" && <span>{services.length}</span>}
-            </button>
-          ))}
-        </nav>
-        <div className="sidebar-note">
-          <Icon name="shield" />
-          <strong>连接，由内向外</strong>
-          <p>
-            Agent 主动建立隧道
-            <br />
-            内网无需开放入站端口
-          </p>
+        <div className="sidebar-scroll" id="workspace-navigation">
+          <div className="workspace">
+            <span className="workspace-avatar">T</span>
+            <div>
+              <strong>我的工作空间</strong>
+              <small>自托管控制面</small>
+            </div>
+            <span className="version">MVP</span>
+          </div>
+          {root && (
+            <label className="field">
+              <span>组织范围</span>
+              <select
+                aria-label="组织范围"
+                value={organization}
+                onChange={(e) => {
+                  setOrganization(e.target.value);
+                  setSearch("");
+                  setSiteFilter("");
+                  setEditor(null);
+                  setDialog(null);
+                  setOnboarding({ open: false });
+                  setProbes({});
+                }}
+              >
+                {organizations.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <span className="nav-label">工作空间</span>
+          <nav aria-label="工作空间">
+            {[
+              ["overview", "grid", "概览"],
+              ["sites", "server", "站点"],
+              ["services", "apps", "应用"],
+              ["sessions", "shield", "登录设备"],
+              ["history", "grid", "监控历史"],
+              ...(permitted("sites:manage")
+                ? [["agents", "server", "Agent 实例"]]
+                : []),
+              ...(permitted("members:manage")
+                ? [["users", "users", "访问权限"]]
+                : []),
+              ...(permitted("groups:manage")
+                ? [["groups", "users", "用户组与邀请"]]
+                : []),
+              ...(permitted("applications:manage")
+                ? [["bulk", "apps", "批量应用"]]
+                : []),
+              ...(permitted("roles:manage")
+                ? [["organizations", "grid", "组织与角色"]]
+                : []),
+              ...(root ? [["administrators", "shield", "管理员"]] : []),
+              ...(permitted("audit:read")
+                ? [["audit", "shield", "审计日志"]]
+                : []),
+            ].map(([key, icon, label]) => (
+              <button
+                key={key}
+                aria-label={label}
+                aria-current={tab === key ? "page" : undefined}
+                title={label}
+                className={tab === key ? "active" : ""}
+                onClick={() => {
+                  setTab(key);
+                  setSearch("");
+                  setSiteFilter("");
+                  if (smallScreen) {
+                    setMobileNavigationOpen(false);
+                    navigationToggle.current?.focus();
+                  }
+                }}
+              >
+                <Icon name={icon} />
+                <span className="nav-text">{label}</span>
+                {key === "sites" && <span className="nav-count">{sites.length}</span>}
+                {key === "services" && <span className="nav-count">{services.length}</span>}
+              </button>
+            ))}
+          </nav>
+          <div className="sidebar-note">
+            <Icon name="shield" />
+            <strong>连接，由内向外</strong>
+            <p>
+              Agent 主动建立隧道
+              <br />
+              内网无需开放入站端口
+            </p>
+          </div>
         </div>
         <div className="profile">
           <span className="avatar">
             {user.username.slice(0, 1).toUpperCase()}
           </span>
-          <div>
+          <div className="profile-details">
             <strong>{user.username}</strong>
             <small>{admin ? "管理员" : "站点成员"}</small>
           </div>
@@ -953,8 +1028,8 @@ export default function Home() {
                 修改密码
               </button>
             )}
-            <span className={`dot ${connected ? "green" : ""}`} />
-            {connected ? "控制面已连接" : "控制面连接中断"}
+            <span className="connection-status" role="status"><span className={`dot ${connected ? "green" : ""}`} />
+            {connected ? "控制面已连接" : "控制面连接中断"}</span>
             <button
               className="icon-button"
               title="刷新数据"
@@ -1140,6 +1215,8 @@ export default function Home() {
               sites={sites}
               services={services}
               onChanged={() => refresh(user)}
+              rows={bulkDrafts[bulkScope] || [{ name: "", url: "", siteID: sites[0]?.id || "" }]}
+              setRows={rows => setBulkDrafts(previous => ({ ...previous, [bulkScope]: rows }))}
             />
           )}
           {tab === "agents" && permitted("sites:manage") && (
@@ -1150,7 +1227,7 @@ export default function Home() {
             />
           )}
           {tab === "history" && (
-            <>
+            <div className="panel-stack">
             {root && <ClusterPanel />}
             <MonitoringHistory
               services={services.filter(
@@ -1158,7 +1235,7 @@ export default function Home() {
                   s.accessible !== false || permitted("applications:manage"),
               )}
             />
-            </>
+            </div>
           )}
           {tab === "sessions" && (
             <SessionsPanel admin={!!root} onExpired={sessionExpired} />
@@ -1192,7 +1269,7 @@ export default function Home() {
             />
           )}
           {tab === "users" && permitted("members:manage") && (
-            <>
+            <div className="section-stack">
               <div className="permission-note">
                 <Icon name="shield" />
                 <p>
@@ -1328,7 +1405,7 @@ export default function Home() {
                   </tbody>
                 </table>
               </div>
-            </>
+            </div>
           )}
           <footer className="footer">
             <span>
@@ -1453,7 +1530,7 @@ export default function Home() {
             按请求 ID 检索两端日志。Agent 在容器中时，localhost / 127.0.0.1
             指向该容器自身。
           </p>
-          <div className="modal-actions">
+          <div className="modal-actions form-actions">
             <button
               className="secondary"
               onClick={() => copy(JSON.stringify(diagnostic.result, null, 2))}
@@ -1481,7 +1558,7 @@ export default function Home() {
           }
           onClose={() => setDialog(null)}
         >
-          <form onSubmit={create}>
+          <form className="form-stack" onSubmit={create}>
             {dialog === "site" ? (
               <>
                 <p className="muted">
@@ -1606,7 +1683,7 @@ export default function Home() {
                 {error}
               </p>
             )}
-            <div className="modal-actions">
+            <div className="modal-actions form-actions">
               <button
                 type="button"
                 className="secondary"
@@ -1664,7 +1741,7 @@ export default function Home() {
             粘贴令牌后回车。非本机连接需使用 HTTPS；私有 CA
             可通过系统信任库配置。
           </p>
-          <div className="modal-actions">
+          <div className="modal-actions form-actions">
             <button className="primary" onClick={() => setEnrollment(null)}>
               已安全保存
             </button>

@@ -33,6 +33,40 @@ func enroll(t *testing.T, f *fixture, target string) createdEnrollment {
 	return mustJSON[createdEnrollment](t, body)
 }
 
+func TestEnrollmentAddressInput(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		addresses []string
+		want      []string
+	}{
+		{"server-ipv4", []string{"10.20.1.15"}, []string{"10.20.1.15/32"}},
+		{"server-ipv6", []string{"fd00::15"}, []string{"fd00::15/128"}},
+		{"mapped-ipv4", []string{"::ffff:10.20.1.15"}, []string{"10.20.1.15/32"}},
+		{"explicit-network", []string{"10.20.1.15/24"}, []string{"10.20.1.0/24"}},
+		{"mixed", []string{"10.20.1.15", "fd00::/64"}, []string{"10.20.1.15/32", "fd00::/64"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, rules, err := enrollmentTarget(enrollmentInput{URL: "https://grafana.internal:8443", CIDRs: tc.addresses})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(rules) != len(tc.want) {
+				t.Fatal("address count changed")
+			}
+			for i, rule := range rules {
+				if rule.CIDR != tc.want[i] || rule.Host != "grafana.internal" || !reflect.DeepEqual(rule.Ports, []int{8443}) {
+					t.Fatalf("target scope changed: %+v", rule)
+				}
+			}
+		})
+	}
+	for _, addresses := range [][]string{nil, {"grafana.internal"}, {"10.20.1.999"}, {"10.20.1.0/33"}, make([]string, 17)} {
+		if _, _, err := enrollmentTarget(enrollmentInput{URL: "https://grafana.internal:8443", CIDRs: addresses}); err == nil {
+			t.Fatalf("invalid address input accepted: %v", addresses)
+		}
+	}
+}
+
 func TestEnrollmentAtomicCreationAndReplay(t *testing.T) {
 	f := setup(t)
 	in := enrollmentInput{RequestID: "request-one", URL: "http://127.0.0.1:3456"}

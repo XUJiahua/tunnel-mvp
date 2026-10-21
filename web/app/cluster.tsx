@@ -42,12 +42,14 @@ export function ClusterPanel() {
   const nodes = data?.nodes || [];
   const complete = !error && nodes.length > 0 && nodes.every((n) => n.alive && n.fresh && !n.report?.failed);
   return (
-    <section aria-label="集群节点" className="cluster-panel">
+    <section aria-label="集群节点" className="cluster-panel section-stack">
+      <header className="section-header">
       <h2>集群节点</h2>
       <p className="muted small">
         当前响应节点：<code>{data?.localNodeID || "—"}</code>。每 15 秒刷新。
         {complete ? "全部节点正在上报。" : "观测覆盖不完整，请检查离线、旧版本或上报失败的节点。"}
       </p>
+      </header>
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="table-wrap">
         <table>

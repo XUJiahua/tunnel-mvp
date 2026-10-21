@@ -173,7 +173,7 @@ export function ResourceEditor({
           ×
         </button>
       </div>
-      <form onSubmit={save}>
+      <form className="form-stack" onSubmit={save}>
         {(editor.kind === "site" || editor.kind === "service") && (
           <label className="field">
             <span>{editor.kind === "site" ? "站点名称" : "应用名称"}</span>
@@ -199,7 +199,7 @@ export function ResourceEditor({
                 defaultValue={editor.service.url}
               />
             </label>
-            <fieldset className="grants">
+            <fieldset className="form-fieldset form-stack">
               <legend>业务健康检查</legend>
               <label className="field">
                 <span>上游连接模式</span>
@@ -367,7 +367,7 @@ export function ResourceEditor({
             {error}
           </p>
         )}
-        <div className="modal-actions">
+        <div className="modal-actions form-actions">
           <button
             type="button"
             className="secondary"
