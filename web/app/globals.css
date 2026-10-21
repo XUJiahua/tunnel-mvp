@@ -1689,3 +1689,28 @@ td code {
 
 .section-header h4, .form-stack > p { margin: 0; }
 .onboarding-details[open] > summary { margin-bottom: var(--space-4); }
+
+/* Locale controls share the same layout rhythm at every language length. */
+.language-switcher { display: inline-flex; flex: none; align-items: center; gap: var(--space-2); min-width: 0; color: var(--muted); }
+.language-switcher select { width: auto; max-width: 160px; padding: 8px 28px 8px 10px; font-size: 12px; background-color: white; }
+.login-form { position: relative; }
+.login-form > .login-tools { position: absolute; top: var(--space-5); right: var(--space-5); width: auto; }
+.invitation-tools { display: flex; justify-content: flex-end; }
+.topbar { height: auto; min-height: 76px; gap: var(--space-4); flex-wrap: wrap; padding-top: var(--space-4); padding-bottom: var(--space-4); }
+.topbar > div:first-child { min-width: 0; }
+.topbar-status { flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); margin-left: auto; }
+.topbar-status button { margin-left: 0; }
+.connection-status { display: inline-flex; align-items: center; gap: var(--space-2); }
+.onboarding-footer > div { flex-wrap: wrap; justify-content: flex-end; }
+.onboarding-methods strong, .onboarding-steps li { overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .onboarding-footer { flex-wrap: wrap; gap: var(--space-2); }
+  .onboarding-footer > small { max-width: none; flex-basis: 100%; }
+  .onboarding-footer > div { width: 100%; }
+  .onboarding-methods button { min-width: 0; }
+  .onboarding-scope { align-items: flex-start; flex-wrap: wrap; }
+}
+.modal-header-actions { display: flex; flex: none; align-items: center; gap: var(--space-3); }
+.modal-head, .onboarding-header { flex-wrap: wrap; gap: var(--space-4); }
+.modal-head h2, .onboarding-header > div:first-child { flex: 1 1 180px; min-width: 0; }
+.modal-header-actions { margin-left: auto; }

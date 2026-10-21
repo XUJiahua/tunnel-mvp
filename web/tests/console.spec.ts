@@ -227,7 +227,7 @@ test("enroll site, open and log in to internal app, enforce viewer permissions",
   await page.getByRole("button", { name: "创建", exact: true }).click();
   await expect(page.getByText("reader", { exact: true })).toBeVisible();
 
-  const viewerContext = await browser.newContext();
+  const viewerContext = await browser.newContext({ locale: "zh-CN" });
   const viewer = await viewerContext.newPage();
   await viewer.goto(consoleURL);
   await viewer.getByLabel("用户名", { exact: true }).fill("reader");

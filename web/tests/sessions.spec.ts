@@ -71,8 +71,8 @@ test("device ownership, per-session admin revoke and offline administrator recov
     data: { username: "member", password },
   });
   expect(created.status()).toBe(201);
-  const firstContext = await browser.newContext(),
-    secondContext = await browser.newContext();
+  const firstContext = await browser.newContext({ locale: "zh-CN" }),
+    secondContext = await browser.newContext({ locale: "zh-CN" });
   const first = await firstContext.newPage(),
     second = await secondContext.newPage();
   try {

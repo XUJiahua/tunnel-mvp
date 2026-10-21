@@ -473,7 +473,7 @@ test("real Keycloak OTP, authorization, session revocation and back-channel logo
     })
     .toBe(true);
   // A fresh browser must now supply password AND the previously enrolled OTP.
-  const context = await browser.newContext();
+  const context = await browser.newContext({ locale: "zh-CN" });
   const member = await context.newPage();
   try {
     await member.goto(control);

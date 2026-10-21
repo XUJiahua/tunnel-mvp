@@ -25,7 +25,7 @@ try {
     bypass: process.env.no_proxy || process.env.NO_PROXY || '' } : undefined;
   browser = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
     ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } : {});
-  const context = await browser.newContext(proxy ? { proxy } : {});
+  const context = await browser.newContext({ locale: "zh-CN", ...(proxy ? { proxy } : {}) });
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
   stage = 'console login and embedded identity';

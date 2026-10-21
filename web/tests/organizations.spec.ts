@@ -162,7 +162,7 @@ test("organization UI, scoped operator, real Agent access and role withdrawal", 
   await expect(
     page.getByRole("cell", { name: "B app", exact: true }),
   ).toHaveCount(0);
-  const context = await browser.newContext(),
+  const context = await browser.newContext({ locale: "zh-CN" }),
     operator = await context.newPage();
   try {
     await login(operator, "operator-a");

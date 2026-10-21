@@ -126,7 +126,7 @@ test("session pool UI, browser identity isolation and resource mode withdrawal",
     password,
     serviceIDs: [app.id],
   });
-  const viewerContext = await browser.newContext(),
+  const viewerContext = await browser.newContext({ locale: "zh-CN" }),
     viewer = await viewerContext.newPage();
   await login(viewer, "bound-viewer");
   const ownerLaunch = await api(`/services/${app.id}/launch`, "POST"),

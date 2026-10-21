@@ -139,7 +139,7 @@ test("retained audit search, pagination, scoped privacy and restart cursor inval
     data: { roleID: role.id },
   });
   expect(bound.status()).toBe(200);
-  const context = await browser.newContext(),
+  const context = await browser.newContext({ locale: "zh-CN" }),
     auditor = await context.newPage();
   try {
     await login(auditor, "auditor", password);

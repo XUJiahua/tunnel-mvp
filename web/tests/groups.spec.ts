@@ -121,7 +121,7 @@ test("one-time invitation joins group, application boundary and live group revoc
   await page.getByRole("button", { name: "保存", exact: true }).click();
   const link = await page.locator(".invite-link").textContent();
   expect(link).toContain("#invite=");
-  const context = await browser.newContext();
+  const context = await browser.newContext({ locale: "zh-CN" });
   const member = await context.newPage();
   try {
     await member.goto(link!);
@@ -151,7 +151,7 @@ test("one-time invitation joins group, application boundary and live group revoc
     // Reopening the consumed link in the same document must also be rejected.
     await member.goto(link!);
     await expect(member.locator(".form-error")).toContainText(
-      "invitation invalid or expired",
+      "邀请无效或已过期。",
     );
     await member.getByRole("button", { name: "返回登录", exact: true }).click();
     await page.reload();

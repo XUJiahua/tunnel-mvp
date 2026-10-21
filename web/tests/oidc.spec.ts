@@ -166,7 +166,7 @@ test("browser OIDC binding, account disable and local recovery login", async ({
   page,
   browser,
 }) => {
-  const context = await browser.newContext();
+  const context = await browser.newContext({ locale: "zh-CN" });
   const member = await context.newPage();
   try {
     await member.goto(consoleURL);

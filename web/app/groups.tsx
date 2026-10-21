@@ -1,4 +1,5 @@
 "use client";
+import { useI18n, type Message } from "./i18n/provider";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { Grants } from "./operations";
@@ -32,12 +33,13 @@ export function GroupsPanel({
   sites: Site[];
   services: Service[];
 }) {
+  const { t, formatDate } = useI18n();
   const [groups, setGroups] = useState<Group[]>([]),
     [invites, setInvites] = useState<Invite[]>([]);
   const [editing, setEditing] = useState<Group | null | undefined>(undefined),
     [inviting, setInviting] = useState(false),
     [link, setLink] = useState("");
-  const [error, setError] = useState(""),
+  const [error, setError] = useState<Message>(""),
     [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     try {
@@ -102,8 +104,8 @@ export function GroupsPanel({
     if (
       !window.confirm(
         kind === "groups"
-          ? "删除用户组会收回仅由该组授予的访问，成员账号保留。继续？"
-          : "撤销此邀请？尚未使用的链接将立即失效。",
+          ? t("删除用户组会收回仅由该组授予的访问，成员账号保留。继续？")
+          : t("撤销此邀请？尚未使用的链接将立即失效。"),
       )
     )
       return;
@@ -116,11 +118,9 @@ export function GroupsPanel({
   }
   return (
     <div className="panel-stack">
-      <section className="section-stack" aria-label="用户组管理">
+      <section className="section-stack" aria-label={t("用户组管理")}>
       <div className="section-heading section-toolbar">
-        <p className="muted">
-          用户的直接授权与所有用户组授权取并集。组变更会立即关闭失去权限的连接。
-        </p>
+        <p className="muted">{t("用户的直接授权与所有用户组授权取并集。组变更会立即关闭失去权限的连接。")}</p>
         <div className="row-actions">
           <button
             className="secondary"
@@ -129,9 +129,7 @@ export function GroupsPanel({
               setInviting(false);
               setError("");
             }}
-          >
-            创建用户组
-          </button>
+          >{t("创建用户组")}</button>
           <button
             className="primary"
             onClick={() => {
@@ -139,25 +137,21 @@ export function GroupsPanel({
               setEditing(undefined);
               setError("");
             }}
-          >
-            邀请成员
-          </button>
+          >{t("邀请成员")}</button>
         </div>
       </div>
       {error && (
         <p role="alert" className="form-error">
-          {error}
+          {t(error)}
         </p>
       )}
       {link && (
         <div className="info-strip">
           <div className="section-header">
-            <strong>邀请链接（仅本次展示）</strong>
+            <strong>{t("邀请链接（仅本次展示）")}</strong>
             <p className="invite-link">{link}</p>
-            <p>请通过可信渠道交给成员。链接可使用一次；成员自行设置密码。</p>
-            <button className="subtle" onClick={() => setLink("")}>
-              隐藏链接
-            </button>
+            <p>{t("请通过可信渠道交给成员。链接可使用一次；成员自行设置密码。")}</p>
+            <button className="subtle" onClick={() => setLink("")}>{t("隐藏链接")}</button>
           </div>
         </div>
       )}
@@ -168,16 +162,16 @@ export function GroupsPanel({
           key={inviting ? "invite" : editing?.id || "new"}
         >
           <h2>
-            {inviting ? "邀请成员" : editing ? "编辑用户组" : "创建用户组"}
+            {inviting ? t("邀请成员") : editing ? t("编辑用户组") : t("创建用户组")}
           </h2>
           {inviting ? (
             <>
               <label className="field">
-                <span>受邀用户名</span>
+                <span>{t("受邀用户名")}</span>
                 <input name="username" required maxLength={100} />
               </label>
               <label className="field">
-                <span>有效小时</span>
+                <span>{t("有效小时")}</span>
                 <input
                   name="hours"
                   type="number"
@@ -188,7 +182,7 @@ export function GroupsPanel({
                 />
               </label>
               <fieldset className="grants">
-                <legend>加入用户组</legend>
+                <legend>{t("加入用户组")}</legend>
                 {groups.map((g) => (
                   <label key={g.id}>
                     <input type="checkbox" name="groupIDs" value={g.id} />
@@ -200,7 +194,7 @@ export function GroupsPanel({
           ) : (
             <>
               <label className="field">
-                <span>用户组名称</span>
+                <span>{t("用户组名称")}</span>
                 <input
                   name="name"
                   required
@@ -209,7 +203,7 @@ export function GroupsPanel({
                 />
               </label>
               <fieldset className="grants">
-                <legend>组成员</legend>
+                <legend>{t("组成员")}</legend>
                 {members.map((m) => (
                   <label key={m.id}>
                     <input
@@ -237,11 +231,9 @@ export function GroupsPanel({
                 setEditing(undefined);
                 setInviting(false);
               }}
-            >
-              取消
-            </button>
+            >{t("取消")}</button>
             <button className="primary" disabled={busy}>
-              {busy ? "保存中…" : "保存"}
+              {busy ? t("保存中…") : t("保存")}
             </button>
           </div>
         </form>
@@ -250,10 +242,10 @@ export function GroupsPanel({
         <table>
           <thead>
             <tr>
-              <th>用户组</th>
-              <th>成员</th>
-              <th>整站 / 单独应用</th>
-              <th>操作</th>
+              <th>{t("用户组")}</th>
+              <th>{t("成员")}</th>
+              <th>{t("整站 / 单独应用")}</th>
+              <th>{t("操作")}</th>
             </tr>
           </thead>
           <tbody>
@@ -267,7 +259,7 @@ export function GroupsPanel({
                     ?.map(
                       (id) => members.find((m) => m.id === id)?.username || id,
                     )
-                    .join("、") || "无成员"}
+                    .join("、") || t("无成员")}
                 </td>
                 <td>
                   {g.siteIDs?.length || 0} / {g.serviceIDs?.length || 0}
@@ -281,15 +273,11 @@ export function GroupsPanel({
                       setEditing(g);
                       setError("");
                     }}
-                  >
-                    编辑用户组
-                  </button>
+                  >{t("编辑用户组")}</button>
                   <button
                     className="subtle danger"
                     onClick={() => void remove("groups", g.id)}
-                  >
-                    删除用户组
-                  </button>
+                  >{t("删除用户组")}</button>
                   </div>
                 </td>
               </tr>
@@ -298,31 +286,29 @@ export function GroupsPanel({
         </table>
       </div>
       </section>
-      <section className="section-stack" aria-label="成员邀请">
-      <h2>待使用邀请</h2>
+      <section className="section-stack" aria-label={t("成员邀请")}>
+      <h2>{t("待使用邀请")}</h2>
       <div className="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>用户名</th>
-              <th>到期</th>
-              <th>状态</th>
-              <th>操作</th>
+              <th>{t("用户名")}</th>
+              <th>{t("到期")}</th>
+              <th>{t("状态")}</th>
+              <th>{t("操作")}</th>
             </tr>
           </thead>
           <tbody>
             {invites.map((v) => (
               <tr key={v.id}>
                 <td>{v.username}</td>
-                <td>{new Date(v.expiresAt).toLocaleString()}</td>
-                <td>{v.expired ? "已过期" : "待接受"}</td>
+                <td>{formatDate(v.expiresAt)}</td>
+                <td>{v.expired ? t("已过期") : t("待接受")}</td>
                 <td>
                   <button
                     className="subtle danger"
                     onClick={() => void remove("invitations", v.id)}
-                  >
-                    撤销邀请
-                  </button>
+                  >{t("撤销邀请")}</button>
                 </td>
               </tr>
             ))}

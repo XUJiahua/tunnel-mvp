@@ -157,7 +157,7 @@ test("delegated organization roles UI, bounded permissions and live member revoc
           .online,
     )
     .toBe(true);
-  const managerContext = await browser.newContext(),
+  const managerContext = await browser.newContext({ locale: "zh-CN" }),
     operator = await managerContext.newPage();
   await login(operator, "delegated-manager");
   await operator
@@ -184,7 +184,7 @@ test("delegated organization roles UI, bounded permissions and live member revoc
   await operator
     .getByLabel("角色 · delegated-viewer", { exact: true })
     .selectOption(child.id);
-  const viewerContext = await browser.newContext(),
+  const viewerContext = await browser.newContext({ locale: "zh-CN" }),
     member = await viewerContext.newPage();
   await login(member, "delegated-viewer");
   const launch = await (

@@ -153,7 +153,7 @@ test("business health history survives verified offline archive and restore", as
   await expect(
     page.getByRole("cell", { name: "503", exact: true }),
   ).toBeVisible();
-  const context = await browser.newContext(),
+  const context = await browser.newContext({ locale: "zh-CN" }),
     viewer = await context.newPage();
   try {
     await login(viewer, "viewer");

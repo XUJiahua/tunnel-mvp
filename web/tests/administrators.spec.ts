@@ -111,7 +111,7 @@ test("administrator password proof, last recovery account and role revocation", 
   await page.getByLabel("当前管理员密码", { exact: true }).fill(password);
   page.once("dialog", (d) => d.accept());
   await rootRow.getByRole("button", { name: "停用管理员" }).click();
-  await expect(page.locator(".form-error")).toContainText("at least one");
+  await expect(page.locator(".form-error")).toContainText("必须保留至少一个启用的本地密码管理员");
   await page.getByLabel("当前管理员密码", { exact: true }).fill(password);
   await page.getByLabel("新管理员用户名", { exact: true }).fill("second-admin");
   await page.getByLabel("新管理员初始密码", { exact: true }).fill(password);
@@ -120,7 +120,7 @@ test("administrator password proof, last recovery account and role revocation", 
     .getByRole("row")
     .filter({ has: page.getByText("second-admin", { exact: true }) });
   await expect(secondRow).toContainText("全局管理员");
-  const context = await browser.newContext(),
+  const context = await browser.newContext({ locale: "zh-CN" }),
     second = await context.newPage();
   try {
     await login(second, "second-admin");
@@ -150,7 +150,7 @@ test("administrator password proof, last recovery account and role revocation", 
       .fill("wrong-password");
     page.once("dialog", (d) => d.accept());
     await secondRow.getByRole("button", { name: "提升为管理员" }).click();
-    await expect(page.locator(".form-error")).toContainText("current password");
+    await expect(page.locator(".form-error")).toContainText("当前密码不正确");
     await page.getByLabel("当前管理员密码", { exact: true }).fill(password);
     page.once("dialog", (d) => d.accept());
     await secondRow.getByRole("button", { name: "提升为管理员" }).click();

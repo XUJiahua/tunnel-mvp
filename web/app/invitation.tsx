@@ -1,4 +1,5 @@
 "use client";
+import { LanguageSwitcher, useI18n, type Message } from "./i18n/provider";
 import { FormEvent, useEffect, useState } from "react";
 import { api } from "./api";
 type User = {
@@ -17,11 +18,12 @@ export function InvitationLanding({
   onAccepted: (user: User) => Promise<void>;
   onCancel: () => void;
 }) {
+  const { t, formatDate } = useI18n();
   const [info, setInfo] = useState<{
       username: string;
       expiresAt: string;
     } | null>(null),
-    [error, setError] = useState(""),
+    [error, setError] = useState<Message>(""),
     [busy, setBusy] = useState(false);
   useEffect(() => {
     api<{ username: string; expiresAt: string }>(
@@ -56,18 +58,14 @@ export function InvitationLanding({
   return (
     <main className="invitation-page">
       <form className="group-editor form-stack form-surface" onSubmit={accept}>
-        <h1>接受成员邀请</h1>
+        <div className="invitation-tools"><LanguageSwitcher /></div>
+        <h1>{t("接受成员邀请")}</h1>
         {info && (
           <>
-            <p>
-              为 <strong>{info.username}</strong>{" "}
-              设置密码。链接只能使用一次，接受后切换至该成员账号。
-            </p>
-            <p className="muted">
-              有效期至 {new Date(info.expiresAt).toLocaleString()}
-            </p>
+            <p>{t("为 {username} 设置密码。链接只能使用一次，接受后切换至该成员账号。", { username: info.username })}</p>
+            <p className="muted">{t("有效期至 {value1}", { value1: formatDate(info.expiresAt) })}</p>
             <label className="field">
-              <span>设置密码</span>
+              <span>{t("设置密码")}</span>
               <input
                 name="password"
                 type="password"
@@ -78,7 +76,7 @@ export function InvitationLanding({
               />
             </label>
             <label className="field">
-              <span>确认密码</span>
+              <span>{t("确认密码")}</span>
               <input
                 name="confirm"
                 type="password"
@@ -92,16 +90,14 @@ export function InvitationLanding({
         )}
         {error && (
           <p className="form-error" role="alert">
-            {error}
+            {t(error)}
           </p>
         )}
         <div className="form-actions">
-          <button type="button" className="secondary" onClick={onCancel}>
-            返回登录
-          </button>
+          <button type="button" className="secondary" onClick={onCancel}>{t("返回登录")}</button>
           {info && (
             <button className="primary" disabled={busy}>
-              {busy ? "正在加入…" : "接受邀请"}
+              {busy ? t("正在加入…") : t("接受邀请")}
             </button>
           )}
         </div>
