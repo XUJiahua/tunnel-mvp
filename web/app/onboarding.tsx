@@ -16,6 +16,7 @@ type Site = { id: string; name: string };
 type Draft = { agent: EnrolledAgent; service: Application | null; token: string };
 type EnrollmentResponse = Draft & { site: Site };
 type Binary = { os: string; arch: string; version: string; sha256: string; filename: string; url: string };
+type Catalogue = Binary & { artifacts: Binary[] };
 type Probe = {
   reachable: boolean; healthy?: boolean; status?: number; code?: string; message?: string;
   hint?: string; target?: string; requestID?: string; agentRequestID?: string; agentInstanceID?: string;
@@ -62,7 +63,7 @@ export function AgentOnboarding({ open, siteID, organizationID, sites, services,
   const [method, setMethod] = useState("linux");
   const [platform, setPlatform] = useState("auto");
   const [serviceMode, setServiceMode] = useState(false);
-  const [binary, setBinary] = useState<Binary | null>(null);
+  const [binary, setBinary] = useState<Catalogue | null>(null);
   const [showToken, setShowToken] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loadingResume, setLoadingResume] = useState(false);
@@ -82,9 +83,15 @@ export function AgentOnboarding({ open, siteID, organizationID, sites, services,
   const enrollment = agent?.enrollment;
   const currentService = services.find((s) => s.id === draft?.service?.id) || draft?.service;
   const platforms = ["linux_amd64", "linux_arm64", "darwin_arm64", "darwin_amd64", "windows_amd64", "windows_arm64"];
-  const availablePlatform = binary ? `${binary.os}_${binary.arch}` : "";
-  const activePlatform = platform === "auto" || platform !== availablePlatform ? availablePlatform : platform;
-  const compatible = binary && activePlatform === `${binary.os}_${binary.arch}` && (method !== "docker" || binary.os === "linux");
+  const artifacts = binary?.artifacts || [];
+  const hasLinux = artifacts.some((artifact) => artifact.os === "linux");
+  const available = artifacts.filter((artifact) => method !== "docker" || artifact.os === "linux");
+  const nativePlatform = binary ? `${binary.os}_${binary.arch}` : "";
+  const defaults = method === "linux" ? available.filter((artifact) => artifact.os === "linux") : available;
+  const preferred = defaults.find((artifact) => `${artifact.os}_${artifact.arch}` === nativePlatform) || defaults[0] || available[0];
+  const selected = available.find((artifact) => `${artifact.os}_${artifact.arch}` === platform) || preferred;
+  const activePlatform = selected ? `${selected.os}_${selected.arch}` : "";
+  const compatible = !!selected;
   const configuration = agent && enrollment ? { serverURL: typeof window === "undefined" ? "" : window.location.origin, siteID: agent.siteID, instanceID: agent.id, allow: enrollment.allow } : null;
 
   function rememberPreferences(id: string, selectedMethod = method, selectedPlatform = platform) {
@@ -109,8 +116,8 @@ export function AgentOnboarding({ open, siteID, organizationID, sites, services,
   }, [open]);
 
   useEffect(() => {
-    if (binary && binary.os !== "linux") setMethod("manual");
-  }, [binary, method]);
+    if (binary && !hasLinux) setMethod("manual");
+  }, [binary, hasLinux]);
 
   useEffect(() => {
     if (!open || loadingResume) return;
@@ -129,7 +136,7 @@ export function AgentOnboarding({ open, siteID, organizationID, sites, services,
     if (!open) return;
     let active = true;
     setError(""); setFieldErrors({}); setNotice(""); setNaming(false); setShowToken(false);
-    if (!binary) void api<Binary>("/agent-download").then((b) => { if (active) setBinary(b); }).catch((e) => { if (active) setError(e instanceof Error ? e.message : "操作未完成，请重试。"); });
+    if (!binary) void api<Catalogue>("/agent-download").then((b) => { if (active) setBinary(b); }).catch((e) => { if (active) setError(e instanceof Error ? e.message : "操作未完成，请重试。"); });
     if (siteID) {
       operation.current++;
       setBusy(false); setLoadingResume(true);
@@ -330,8 +337,8 @@ export function AgentOnboarding({ open, siteID, organizationID, sites, services,
               <small id="onboarding-target-help">{t("填写平时在内网打开应用的完整地址，例如 http://10.20.1.15:8080 或 https://grafana.internal。")}</small>
               <span id="onboarding-target-error" className="onboarding-field-error" role={fieldErrors.target ? "alert" : undefined}>{t(fieldErrors.target)}</span>
             </label> : <p className="onboarding-note">{t("当前账号可以接入设备。应用由具有应用管理权限的成员添加。")}</p>}
-            <span className="onboarding-label">{t("Agent 部署方式")}</span><div className="onboarding-methods">{[["linux", t("Linux 主机"), t("适合长期运行")], ["docker", t("Docker 容器"), t("已有容器环境")], ["manual", t("手动运行"), t("自行启动程序")]].map(([value, text, hint]) => <button type="button" aria-pressed={method === value} key={value} disabled={!binary || value !== "manual" && binary.os !== "linux"} onClick={() => { setMethod(value); setPlatform("auto"); }}><strong>{text}</strong><small>{hint}</small></button>)}</div>
-            <p className="onboarding-platform-note" role="status">{binary ? t("当前可下载 {value1} · {value2} 的 Agent，请在该平台的内网机器上部署。其他系统或架构暂未提供下载，请先联系管理员准备对应程序。", { value1: binary.os.replace("darwin", "macOS"), value2: binary.arch }) : t("正在确认可下载的 Agent 平台…")}</p>
+            <span className="onboarding-label">{t("Agent 部署方式")}</span><div className="onboarding-methods">{[["linux", t("Linux 主机"), t("适合长期运行")], ["docker", t("Docker 容器"), t("已有容器环境")], ["manual", t("手动运行"), t("自行启动程序")]].map(([value, text, hint]) => <button type="button" aria-pressed={method === value} key={value} disabled={!binary || value !== "manual" && !hasLinux} onClick={() => { setMethod(value); setPlatform("auto"); }}><strong>{text}</strong><small>{hint}</small></button>)}</div>
+            <p className="onboarding-platform-note" role="status">{binary ? t("可下载平台：{platforms}。请按运行 Agent 的机器选择系统和架构。", { platforms: artifacts.map((artifact) => `${artifact.os.replace("darwin", "macOS")} · ${artifact.arch}`).join("、") }) : t("正在确认可下载的 Agent 平台…")}</p>
             {needsAddresses && <div className="onboarding-addresses">
               <label className="field"><span>{info ? t("应用服务器 IP 地址") : t("允许访问的 IP 地址或网段")}</span>
                 <input ref={addressInput} name="cidrs" value={cidrs} placeholder={t("例如 10.20.1.15")}
@@ -355,8 +362,8 @@ export function AgentOnboarding({ open, siteID, organizationID, sites, services,
           </form>}
           {step === 2 && <>
             <h3 className="onboarding-title">{t("在内网机器上启动 Agent")}</h3><p className="onboarding-description">{t("配置已按目标地址生成，不需要手写 JSON。设备名称会在连接后自动识别。")}</p>
-            <label className="field"><span>{t("运行平台")}</span><select aria-label={t("运行平台")} value={activePlatform} onChange={(e) => { setPlatform(e.target.value); if (agent) rememberPreferences(agent.id, method, e.target.value); }}>{platforms.map((p) => <option key={p} value={p} disabled={p !== availablePlatform}>{p.replace("darwin", "macOS").replace("_", " · ")}{p !== availablePlatform ? t("（暂未提供下载）") : ""}</option>)}</select></label>
-            <div className="onboarding-install"><span>1</span><div className="section-stack"><header className="section-header"><h4>{t("准备程序与配置")}</h4><p>{t("当前控制面提供 {value1} 的同构建程序。", { value1: binary ? `${binary.os} · ${binary.arch}` : t("加载中") })}</p></header><div className="onboarding-buttons">{compatible ? <a className="primary" href={binary.url} download={binary.filename}>{t("下载 Agent")}</a> : <span className="onboarding-note">{t("该平台请使用与当前控制面同提交的构建；当前构建版本：{value1}。", { value1: binary?.version || t("加载中") })}</span>}<button className="secondary" type="button" onClick={downloadConfig}>{t("下载配置")}</button></div>{binary && compatible && <details className="onboarding-details"><summary>{t("查看二进制校验值")}</summary><div className="form-stack"><code>{binary.sha256}</code><p>SHA-256 · {binary.version}</p></div></details>}{method === "docker" && <><p className="onboarding-note">{t("需要 Linux 二进制。容器中的 localhost 指向容器自身，请使用目标实际可达的地址。")}</p><div className="onboarding-buttons"><button type="button" className="secondary" onClick={dockerFiles}>{t("下载 Dockerfile")}</button><button type="button" className="secondary" onClick={composeFile}>{t("下载 compose.yaml")}</button></div></>}</div></div>
+            <label className="field"><span>{t("运行平台")}</span><select aria-label={t("运行平台")} value={activePlatform} onChange={(e) => { const value = e.target.value; const nextMethod = !value.startsWith("linux_") ? "manual" : method; setMethod(nextMethod); setPlatform(value); if (agent) rememberPreferences(agent.id, nextMethod, value); }}>{platforms.map((p) => <option key={p} value={p} disabled={!available.some((artifact) => `${artifact.os}_${artifact.arch}` === p)}>{p.replace("darwin", "macOS").replace("_", " · ")}{!artifacts.some((artifact) => `${artifact.os}_${artifact.arch}` === p) ? t("（暂未提供下载）") : method === "docker" && !p.startsWith("linux_") ? t("（Docker 使用 Linux）") : ""}</option>)}</select><small>{t("Apple 芯片选 macOS arm64，Intel Mac 选 macOS amd64；其他机器按系统架构选择 amd64 或 arm64。")}</small></label>
+            <div className="onboarding-install"><span>1</span><div className="section-stack"><header className="section-header"><h4>{t("准备程序与配置")}</h4><p>{t("当前控制面提供 {value1} 的同构建程序。", { value1: selected ? `${selected.os.replace("darwin", "macOS")} · ${selected.arch}` : t("加载中") })}</p></header><div className="onboarding-buttons">{compatible ? <a className="primary" href={selected!.url} download={selected!.filename}>{t("下载 Agent")}</a> : <span className="onboarding-note">{t("该平台请使用与当前控制面同提交的构建；当前构建版本：{value1}。", { value1: binary?.version || t("加载中") })}</span>}<button className="secondary" type="button" onClick={downloadConfig}>{t("下载配置")}</button></div>{binary && compatible && <details className="onboarding-details"><summary>{t("查看二进制校验值")}</summary><div className="form-stack"><code>{selected?.sha256}</code><p>SHA-256 · {selected?.version}</p></div></details>}{method === "docker" && <><p className="onboarding-note">{t("需要 Linux 二进制。容器中的 localhost 指向容器自身，请使用目标实际可达的地址。")}</p><div className="onboarding-buttons"><button type="button" className="secondary" onClick={dockerFiles}>{t("下载 Dockerfile")}</button><button type="button" className="secondary" onClick={composeFile}>{t("下载 compose.yaml")}</button></div></>}</div></div>
             <div className="onboarding-install"><span>2</span><div className="section-stack"><header className="section-header"><h4>{t("设置设备连接凭据")}</h4><p>{t("通过终端安全输入，凭据不会写入命令参数或 JSON 配置。")}</p></header>{draft?.token ? <><button type="button" className="text-button" onClick={() => setShowToken(!showToken)}>{showToken ? t("隐藏连接凭据") : t("显示本次连接凭据")}</button>{showToken && <div className="onboarding-secret"><code data-testid="agent-token">{draft.token}</code><button type="button" className="secondary" onClick={() => void copy(draft.token)}>{t("复制设备令牌")}</button></div>}</> : <p className="onboarding-note">{t("凭据不能重新读取。已保存时可继续使用；未保存时需要重新生成本设备凭据。")}</p>}<p className="tiny muted">{t("凭据只在创建或重置时返回，请保存到受保护的服务环境中。")}</p><button type="button" className="text-button" disabled={busy} onClick={() => void rotateCredential()}>{t("重新生成本设备凭据")}</button></div></div>
             <div className="onboarding-install"><span>3</span><div className="section-stack"><header className="section-header"><h4>{method === "docker" ? t("启动容器") : t("执行启动命令")}</h4><p>{windows ? t("在 PowerShell 中运行。") : t("在 Bash 中运行，粘贴令牌后回车。")}</p></header><pre>{command}</pre><button type="button" className="secondary" onClick={() => void copy(command)}>{t("复制启动命令")}</button></div></div>
             {method === "linux" && activePlatform.startsWith("linux") && <details className="onboarding-details" open={serviceMode} onToggle={(e) => setServiceMode(e.currentTarget.open)}><summary>{t("安装为系统服务（可选）")}</summary><div className="form-stack"><p>{t("验证连接后，将程序放到 /opt/tunnel/tunnel，配置放到 /etc/tunnel/agent.local.json。")}</p><button type="button" className="secondary" onClick={serviceFiles}>{t("下载 systemd 服务")}</button><pre>{'sudo useradd --system --no-create-home tunnel-agent\nsudo install -d -m 0755 /opt/tunnel /etc/tunnel\nsudo install -m 0755 tunnel /opt/tunnel/tunnel\nsudo install -m 0644 agent.local.json /etc/tunnel/agent.local.json\nsudo install -m 0644 tunnel-agent.service /etc/systemd/system/tunnel-agent.service'}</pre><p>{t("在服务机器的 Bash 中安全创建仅 root 可读的凭据文件；安装前确认没有正在运行的同实例进程。")}</p><pre>{'sudo bash -c \'set -e; umask 077; read -rs -p "Agent token: " token; install -m 0600 /dev/null /etc/tunnel/agent.env; printf "TUNNEL_AGENT_TOKEN=%s\\n" "$token" > /etc/tunnel/agent.env\'\nsudo systemctl daemon-reload\nsudo systemctl enable --now tunnel-agent'}</pre></div></details>}

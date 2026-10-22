@@ -94,7 +94,7 @@ flowchart TB
 | macOS | amd64 / arm64 | `tunnel_0.1.1_darwin_<架构>.tar.gz` |
 | Windows | amd64 / arm64 | `tunnel_0.1.1_windows_<架构>.zip` |
 
-压缩包包含二进制、README、更新说明与 `examples/`，前端已嵌入二进制；后续构建的压缩包也包含完整 docs 操作/设计手册。Linux / macOS 解压后运行 `./tunnel version`，Windows 运行 `.\tunnel.exe version`。Apple Silicon 选择 `darwin_arm64`，Intel Mac 选择 `darwin_amd64`。macOS 产物暂未签名和公证。
+压缩包包含二进制、README、更新说明与 `examples/`，前端已嵌入二进制；后续构建的压缩包也包含完整 docs 操作/设计手册和 `agent-downloads/` 六平台 Agent 下载目录。部署控制面时保留该目录在程序旁，接入向导即可按目标机器选择平台。Linux / macOS 解压后运行 `./tunnel version`，Windows 运行 `.\tunnel.exe version`。Apple Silicon 选择 `darwin_arm64`，Intel Mac 选择 `darwin_amd64`。macOS 产物暂未签名和公证。
 
 下载同一 Release 中的 `checksums.txt`，验证压缩包：
 

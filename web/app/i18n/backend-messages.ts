@@ -3,6 +3,8 @@ import type { MessageKey } from "./messages";
 // Keep the wire protocol and diagnostic details unchanged. Only recognized,
 // user-facing server messages are mapped to product copy.
 export const backendMessages: Record<string, MessageKey> = {
+  "unsupported Agent platform": "该平台暂未提供 Agent 下载。",
+  "Agent platform unavailable for this build": "该平台暂未提供 Agent 下载。",
   "organization not found": "组织不存在或已被删除。",
   "organization is not empty": "组织不是空的，请先移除成员、站点、用户组、邀请和角色。",
   "organization not found; default organization is permanent": "默认组织不能删除。",

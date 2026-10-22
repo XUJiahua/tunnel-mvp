@@ -1,15 +1,10 @@
 package control
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
-	"io"
 	"net/http"
 	"net/netip"
 	"net/url"
-	"os"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -290,61 +285,4 @@ func (s *Server) recordAgentHostname(r *http.Request) error {
 		}
 		return state.ErrAuthChanged
 	})
-}
-
-// agentDownload serves only the currently running executable, never a path
-// supplied by the caller. No read lock is held while streaming immutable bytes.
-func (s *Server) agentDownload(w http.ResponseWriter, r *http.Request) {
-	u, _, ok := s.currentUser(r)
-	if !ok {
-		fail(w, 401, "sign in required")
-		return
-	}
-	if !hasPermission(u, "sites:manage") {
-		fail(w, 403, "site management permission required")
-		return
-	}
-	path, err := os.Executable()
-	if runtime.GOOS == "linux" {
-		path = "/proc/self/exe"
-	}
-	if err != nil {
-		fail(w, 503, "Agent binary unavailable")
-		return
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		fail(w, 503, "Agent binary unavailable")
-		return
-	}
-	defer f.Close()
-	h := sha256.New()
-	if _, err = io.Copy(h, f); err != nil {
-		fail(w, 503, "Agent checksum unavailable")
-		return
-	}
-	sum := hex.EncodeToString(h.Sum(nil))
-	name := "tunnel"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
-	if r.URL.Query().Get("download") != "1" {
-		jsonOut(w, 200, map[string]string{"os": runtime.GOOS, "arch": runtime.GOARCH, "version": s.cfg.RuntimeVersion, "sha256": sum, "filename": name, "url": "/api/agent-download?download=1"})
-		return
-	}
-	if _, err = f.Seek(0, io.SeekStart); err != nil {
-		fail(w, 503, "Agent binary unavailable")
-		return
-	}
-	info, err := f.Stat()
-	if err != nil {
-		fail(w, 503, "Agent binary unavailable")
-		return
-	}
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
-	w.Header().Set("Content-Length", strconv.FormatInt(info.Size(), 10))
-	w.Header().Set("X-Content-SHA256", sum)
-	_, _ = io.Copy(w, f)
 }

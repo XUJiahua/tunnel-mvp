@@ -1,5 +1,10 @@
 // Source messages are lookup keys; keep sentences whole and interpolate values.
 export const messages = [
+  "该平台暂未提供 Agent 下载。",
+  "可下载平台：{platforms}。请按运行 Agent 的机器选择系统和架构。",
+  "（Docker 使用 Linux）",
+  "Apple 芯片选 macOS arm64，Intel Mac 选 macOS amd64；其他机器按系统架构选择 amd64 或 arm64。",
+
   "接入与应用",
   "成员与授权",
   "成员与权限",

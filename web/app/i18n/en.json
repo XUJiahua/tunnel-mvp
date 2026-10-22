@@ -714,5 +714,9 @@
   "管理当前组织的角色能力与成员分配。": "Manage roles, capabilities and member assignments in the current organization.",
   "查看全部组织的活跃会话，并撤销指定设备的访问。": "View active sessions across all organizations and revoke access for individual devices.",
   "查看控制面节点与共享观测状态。": "View control-plane nodes and shared observation status.",
-  "未启用集群模式。": "Cluster mode is not enabled."
+  "未启用集群模式。": "Cluster mode is not enabled.",
+  "可下载平台：{platforms}。请按运行 Agent 的机器选择系统和架构。": "Available platforms: {platforms}. Choose the operating system and architecture of the machine running the Agent.",
+  "（Docker 使用 Linux）": " (Docker requires Linux)",
+  "Apple 芯片选 macOS arm64，Intel Mac 选 macOS amd64；其他机器按系统架构选择 amd64 或 arm64。": "Choose macOS arm64 for Apple silicon or macOS amd64 for Intel Macs. On other machines, choose amd64 or arm64 to match the system architecture.",
+  "该平台暂未提供 Agent 下载。": "The Agent download is not available for this platform."
 }

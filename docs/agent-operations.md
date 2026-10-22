@@ -20,7 +20,9 @@
 
 在站点页点击“接入应用”，填写内网 HTTP / HTTPS 地址并选择部署方式。站点、Agent 和应用名称均无需预填；不填应用地址时可以先接入设备。IP 目标生成精确地址及端口规则，域名接入填写应用服务器的内网 IP 即可，自动生成精确地址及应用端口规则；多台服务器可用逗号分隔，最多 16 条，也可在高级场景填写 CIDR。未知 IP 时展开“不知道 IP 地址？”指引，在 Agent 所在机器执行 nslookup，填写对应应用名称的 Address，不是 DNS 服务器的地址。无目标接入同样需要明确允许访问的 IP 或网段；确认后一次创建所需资源。当前组织及管理权限由服务端校验。
 
-下载配置（不含 token）及当前控制面同平台的 Agent，在内网机器通过安全终端输入 `TUNNEL_AGENT_TOKEN` 并运行。创建前查看当前可下载平台；未提供程序的平台不可选，需先联系管理员准备对应构建。Docker 需要 Linux 程序，容器内 localhost 不代表宿主机。系统服务模板供安装前检查，不会由控制面远程执行。下载接口仅向有站点管理权限的登录用户提供正在运行的二进制及 SHA-256。
+下载配置（不含 token）及所选平台的同构建 Agent，在内网机器通过安全终端输入 `TUNNEL_AGENT_TOKEN` 并运行。支持 Linux、macOS、Windows 的 amd64 / arm64；Apple 芯片选 macOS arm64，Intel Mac 选 macOS amd64。macOS/Windows 使用手动运行，Windows 提供 PowerShell 命令。Docker 需要 Linux 程序，容器内 localhost 不代表宿主机。系统服务模板供安装前检查，不会由控制面远程执行。下载接口仅向有站点管理权限的登录用户提供同构建二进制及 SHA-256。
+
+`make build`、Docker、预览与发布压缩包均包含 `agent-downloads/` 六平台目录。部署时将整个目录保留在控制面程序旁；独立目录可用 `agentDownloadDir`、`--agent-download-dir` 或 `TUNNEL_AGENT_DOWNLOAD_DIR` 指定。只复制控制面单文件时仍可下载当前平台；其他平台不可用。升级时同步部署整批下载目录，当前运行文件摘要与批次不匹配时不会提供外平台旧程序。下载目录保持只读，不存放凭据。
 
 向导显示实际设备在线状态，并单独检测应用。ACL 拒绝时，在 Agent 机器替换配置，等待 `--watch-config` 重载或重启后重试；不自动扩大本地白名单。无法连接时查看 Agent 终端，控制台不会推断未到达服务端的故障。
 

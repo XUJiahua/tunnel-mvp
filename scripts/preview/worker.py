@@ -186,6 +186,11 @@ class Worker:
             self.run_command(["go", "build", "-trimpath", "-ldflags",
                               f"-X main.version=preview-{build_id} -X main.commit={before['commit']} -X main.date={int(build['builtAt'])}",
                               "-o", str(destination / "tunnel"), "./cmd/tunnel"], "build", {"CGO_ENABLED": "0"})
+            self.run_command(["python3", "scripts/agent-artifacts.py", "build",
+                              "--directory", str(destination / "agent-downloads"),
+                              "--binary", str(destination / "tunnel"),
+                              "--version", f"preview-{build_id}", "--ldflags",
+                              f"-X main.version=preview-{build_id} -X main.commit={before['commit']} -X main.date={int(build['builtAt'])}"], "agent-artifacts")
             after = source_identity(self.root)
             if before != after:
                 raise RuntimeError("Source changed during build; stop editing and refresh")

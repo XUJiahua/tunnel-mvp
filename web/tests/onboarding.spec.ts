@@ -357,15 +357,60 @@ test("batch drafts stay in their organization and are cleared on logout", async 
   await expect(page.locator("h1")).toHaveText("批量应用");
 });
 
-test("only platforms with a downloadable Agent can be selected", async ({ page }) => {
+test("all six packaged platforms download verified bytes and generate the matching shell", async ({ page }) => {
   await login(page); await begin(page);
   const binary = await api(page, "/agent-download");
+  expect(binary.artifacts).toHaveLength(6);
   const platform = page.getByRole("combobox", { name: "运行平台", exact: true });
   await expect(platform).toHaveValue(`${binary.os}_${binary.arch}`);
-  for (const value of ["linux_amd64", "linux_arm64", "darwin_arm64", "darwin_amd64", "windows_amd64", "windows_arm64"]) {
-    const option = platform.locator(`option[value="${value}"]`);
-    if (value === `${binary.os}_${binary.arch}`) await expect(option).toHaveJSProperty("disabled", false);
-    else await expect(option).toHaveJSProperty("disabled", true);
+  for (const artifact of binary.artifacts) {
+    const value = `${artifact.os}_${artifact.arch}`;
+    await expect(platform.locator(`option[value="${value}"]`)).toHaveJSProperty("disabled", false);
+    await platform.selectOption(value);
+    const link = page.getByRole("link", { name: "下载 Agent", exact: true });
+    await expect(link).toHaveAttribute("href", artifact.url);
+    await expect(link).toHaveAttribute("download", artifact.filename);
+    const downloadEvent = page.waitForEvent("download");
+    await link.click();
+    const download = await downloadEvent;
+    expect(download.suggestedFilename()).toBe(artifact.filename);
+    const bytes = readFileSync((await download.path())!);
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(artifact.sha256);
+    const command = page.locator(".onboarding-install").filter({ has: page.getByRole("heading", { name: "执行启动命令", exact: true }) }).locator("pre");
+    if (artifact.os === "windows") {
+      await expect(command).toContainText("Read-Host");
+      await expect(command).toContainText(".\\tunnel.exe agent");
+      expect(bytes.subarray(0, 2).toString()).toBe("MZ");
+    } else {
+      await expect(command).toContainText("read -rs");
+      await expect(command).toContainText("./tunnel agent");
+      expect(bytes.readUInt32LE(0)).toBe(artifact.os === "linux" ? 0x464c457f : 0xfeedfacf);
+    }
+    await page.getByText("查看二进制校验值", { exact: true }).click();
+    await expect(page.locator(".onboarding-modal")).toContainText(artifact.sha256);
+    await page.getByText("查看二进制校验值", { exact: true }).click();
   }
-  await expect(page.getByRole("link", { name: "下载 Agent", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "上一步", exact: true }).click();
+  await page.getByRole("button", { name: "Docker 容器" }).click();
+  await page.getByRole("button", { name: "生成接入配置" }).click();
+  for (const artifact of binary.artifacts) {
+    await expect(platform.locator(`option[value="${artifact.os}_${artifact.arch}"]`)).toHaveJSProperty("disabled", artifact.os !== "linux");
+  }
+  await platform.selectOption("linux_arm64");
+  await expect(page.getByRole("link", { name: "下载 Agent", exact: true })).toHaveAttribute("href", /platform=linux_arm64/);
+  const event = page.waitForEvent("download");
+  await page.getByRole("button", { name: "下载 compose.yaml", exact: true }).click();
+  expect(readFileSync((await (await event).path())!, "utf8")).toContain("platform: linux/arm64");
+});
+
+test("missing platform artifacts stay unavailable", async ({ page }) => {
+  await login(page);
+  const binary = await api(page, "/agent-download");
+  await page.route("**/api/agent-download", route => route.fulfill({ json: { ...binary, artifacts: [binary.artifacts.find((artifact: { os: string; arch: string }) => artifact.os === binary.os && artifact.arch === binary.arch)] } }));
+  await begin(page);
+  const platform = page.getByRole("combobox", { name: "运行平台", exact: true });
+  for (const artifact of binary.artifacts) {
+    const native = artifact.os === binary.os && artifact.arch === binary.arch;
+    await expect(platform.locator(`option[value="${artifact.os}_${artifact.arch}"]`)).toHaveJSProperty("disabled", !native);
+  }
 });

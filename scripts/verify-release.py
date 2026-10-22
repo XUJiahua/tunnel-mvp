@@ -3,6 +3,7 @@
 import argparse
 import gzip
 import hashlib
+import json
 from pathlib import Path
 import re
 import tarfile
@@ -65,6 +66,7 @@ def verify(directory: Path, version: str | None = None) -> None:
         if actual != checksums[archive.name]:
             raise ValueError(f'SHA-256 mismatch: {archive.name}')
         binary = 'tunnel.exe' if '_windows_' in archive.name else 'tunnel'
+        platform = '_'.join(re.search(r'_(linux|darwin|windows)_(amd64|arm64)\.', archive.name).groups())
         if archive.suffix == '.zip':
             with zipfile.ZipFile(archive) as package:
                 names = set(package.namelist())
@@ -80,7 +82,38 @@ def verify(directory: Path, version: str | None = None) -> None:
                 names = set(package.getnames())
         if not required.union({binary}).issubset(names):
             raise ValueError(f'Missing binary, documentation or examples: {archive.name}')
+        # Every Server package must include all six actual Agent executables.
+        if archive.suffix == '.zip':
+            with zipfile.ZipFile(archive) as package:
+                verify_agents(package.read, binary, platform)
+        else:
+            with tarfile.open(archive) as package:
+                def read_member(name):
+                    member = package.extractfile(name)
+                    if member is None:
+                        raise ValueError(f'Missing Agent bundle member: {name}')
+                    return member.read()
+                verify_agents(read_member, binary, platform)
         print(f'PASS {archive.name}: SHA-256, archive integrity and package contents')
+
+
+def verify_agents(read, native_name, native_platform):
+    records = []
+    native_digest = hashlib.sha256(read(native_name)).hexdigest()
+    for system in ('linux', 'darwin', 'windows'):
+        for arch in ('amd64', 'arm64'):
+            target = f'{system}_{arch}'
+            record = json.loads(read(f'agent-downloads/{target}.json'))
+            name = f'agent-downloads/tunnel_{target}' + ('.exe' if system == 'windows' else '')
+            digest = hashlib.sha256(read(name)).hexdigest()
+            if record['os'] != system or record['arch'] != arch or digest != record['sha256']:
+                raise ValueError(f'Invalid Agent bundle: {target}')
+            records.append(record)
+    if len({record['buildID'] for record in records}) != 1 or not records[0]['buildID'] or len({record['version'] for record in records}) != 1:
+        raise ValueError('Mixed Agent bundle builds')
+    native_record = next(record for record in records if record['os'] + '_' + record['arch'] == native_platform)
+    if native_digest != native_record['sha256']:
+        raise ValueError('Agent bundle does not match packaged Server platform')
 
 
 if __name__ == '__main__':

@@ -9,6 +9,7 @@ frontend:
 build: frontend
 	mkdir -p bin
 	CGO_ENABLED=0 $(GO) build -trimpath -o bin/tunnel ./cmd/tunnel
+	python3 scripts/agent-artifacts.py build --directory bin/agent-downloads --binary bin/tunnel --go "$(GO)"
 example-oidc:
 	mkdir -p bin
 	CGO_ENABLED=0 $(GO) -C examples/oidc-app build -trimpath -o ../../bin/oidc-app .
