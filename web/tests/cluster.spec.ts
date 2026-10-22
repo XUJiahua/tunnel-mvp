@@ -1,3 +1,4 @@
+import { navigate } from "./navigation-helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
@@ -170,7 +171,7 @@ test.describe("HA model upgrade and real cluster recovery", () => {
     }
     agents[1] = start(current, ["agent", "-c", agentConfigs[1]], "agent-1", { TUNNEL_AGENT_TOKEN: agentTokens[1] });
     await online(page, registrations[1].agent.id);
-    await page.getByRole("button", { name: "监控历史", exact: true }).click();
+    await navigate(page, "集群节点");
     const clusterPanel = page.getByRole("region", { name: "集群节点" });
     await converged(page);
     await expect(clusterPanel).toContainText("全部节点正在上报", { timeout: 20000 });
@@ -205,10 +206,10 @@ test.describe("HA model upgrade and real cluster recovery", () => {
     await converged(page);
     await api(page, "/cluster/local/drain", { nodeID: "browser-a", draining: false });
     selected = 1; await api(page, "/cluster/local/drain", { nodeID: "browser-b", draining: false }); selected = 0;
-    await page.reload(); await page.getByRole("button", { name: "监控历史", exact: true }).click();
+    await page.reload(); await navigate(page, "集群节点");
     await expect(clusterPanel).toContainText("全部节点正在上报", { timeout: 20000 });
     await expect(page.getByRole("columnheader", { name: "来源节点", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "审计日志", exact: true }).click();
+    await navigate(page, "审计日志");
     await expect(page.getByLabel("来源节点", { exact: true })).toBeVisible();
     await page.getByLabel("来源节点", { exact: true }).fill("browser-b");
     await page.getByRole("button", { name: "查询审计", exact: true }).click();
@@ -261,7 +262,7 @@ test.describe("HA model upgrade and real cluster recovery", () => {
     await expect(restoredApp.getByRole("heading", { name: "cluster-live" })).toBeVisible();
     expect(await restoredApp.evaluate(() => fetch("/commit", { method: "POST", body: "third execution after restore" }).then((r) => r.text()))).toBe("committed"); expect(commits).toBe(3);
     await restoredApp.close();
-    await page.goto(publicURL); await page.getByRole("button", { name: "监控历史", exact: true }).click();
+    await page.goto(publicURL); await navigate(page, "集群节点");
     await expect(page.getByRole("region", { name: "集群节点" })).toContainText("全部节点正在上报", { timeout: 20000 });
   });
 });

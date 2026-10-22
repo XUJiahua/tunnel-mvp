@@ -1,3 +1,4 @@
+import { navigate } from "./navigation-helpers";
 import { test, expect } from "@playwright/test";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import {
@@ -124,7 +125,7 @@ test("business health history survives verified offline archive and restore", as
       .toBe(true);
   }
   await online();
-  await page.getByRole("button", { name: /^应用/ }).click();
+  await navigate(page, "应用");
   await page
     .getByRole("row")
     .filter({ has: page.getByText("Business application", { exact: true }) })
@@ -136,7 +137,7 @@ test("business health history survives verified offline archive and restore", as
   await editor.getByLabel("健康预期状态", { exact: true }).fill("204");
   await editor.getByRole("button", { name: "保存", exact: true }).click();
   await expect(editor).toHaveCount(0);
-  await page.getByRole("button", { name: "监控历史", exact: true }).click();
+  await navigate(page, "监控历史");
   await page.getByLabel("监控应用", { exact: true }).selectOption(app.id);
   await page.getByRole("button", { name: "检测并刷新", exact: true }).click();
   await expect(
@@ -157,7 +158,7 @@ test("business health history survives verified offline archive and restore", as
     viewer = await context.newPage();
   try {
     await login(viewer, "viewer");
-    await viewer.getByRole("button", { name: "监控历史", exact: true }).click();
+    await navigate(viewer, "监控历史");
     await expect(
       viewer.getByRole("status").filter({ hasText: "2 次检查" }),
     ).toBeVisible();
@@ -255,7 +256,7 @@ test("business health history survives verified offline archive and restore", as
       TUNNEL_AGENT_TOKEN: site.token,
     });
     await online();
-    await page.getByRole("button", { name: "监控历史", exact: true }).click();
+    await navigate(page, "监控历史");
     await page.getByLabel("监控应用", { exact: true }).selectOption(app.id);
     await expect(
       page.getByRole("status").filter({ hasText: "2 次检查" }),

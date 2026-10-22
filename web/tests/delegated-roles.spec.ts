@@ -1,3 +1,4 @@
+import { navigate } from "./navigation-helpers";
 import { test, expect } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
@@ -160,9 +161,7 @@ test("delegated organization roles UI, bounded permissions and live member revoc
   const managerContext = await browser.newContext({ locale: "zh-CN" }),
     operator = await managerContext.newPage();
   await login(operator, "delegated-manager");
-  await operator
-    .getByRole("button", { name: "组织与角色", exact: true })
-    .click();
+  await navigate(operator, "角色与权限");
   await expect(
     operator.getByRole("button", { name: "创建组织", exact: true }),
   ).toHaveCount(0);

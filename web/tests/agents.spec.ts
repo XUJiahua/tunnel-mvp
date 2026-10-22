@@ -1,3 +1,4 @@
+import { navigate } from "./navigation-helpers";
 import { test, expect } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
@@ -115,7 +116,7 @@ test("two real Agents, UI enrollment, stream ownership, process loss and individ
     url: "http://127.0.0.1:27882",
   });
   await page.reload();
-  await page.getByRole("button", { name: "Agent 实例", exact: true }).click();
+  await navigate(page, "Agent 实例");
   await page.getByLabel("实例名称", { exact: true }).fill("Instance A");
   await page.getByRole("button", { name: "登记 Agent", exact: true }).click();
   await expect(page.locator("pre")).toBeVisible();

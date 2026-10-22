@@ -40,7 +40,7 @@ export function ClusterPanel() {
     const timer = setInterval(() => void load(), 15000);
     return () => clearInterval(timer);
   }, [load]);
-  if (data && !data.enabled && !error) return null;
+  if (data && !data.enabled && !error) return <p className="muted">{t("未启用集群模式。")}</p>;
   const nodes = data?.nodes || [];
   const complete = !error && nodes.length > 0 && nodes.every((n) => n.alive && n.fresh && !n.report?.failed);
   return (

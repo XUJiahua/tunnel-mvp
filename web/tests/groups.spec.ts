@@ -1,3 +1,4 @@
+import { navigate } from "./navigation-helpers";
 import { test, expect } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
@@ -109,7 +110,7 @@ test("one-time invitation joins group, application boundary and live group revoc
     })
     .toBe(true);
   await page.reload();
-  await page.getByRole("button", { name: "用户组与邀请", exact: true }).click();
+  await navigate(page, "用户组与邀请");
   await page.getByRole("button", { name: "创建用户组", exact: true }).click();
   await page.getByLabel("用户组名称").fill("Operators");
   await page.getByLabel("Group App · group site", { exact: true }).check();
@@ -155,9 +156,7 @@ test("one-time invitation joins group, application boundary and live group revoc
     );
     await member.getByRole("button", { name: "返回登录", exact: true }).click();
     await page.reload();
-    await page
-      .getByRole("button", { name: "用户组与邀请", exact: true })
-      .click();
+    await navigate(page, "用户组与邀请");
     const row = page
       .getByRole("row")
       .filter({ has: page.getByText("Operators", { exact: true }) });

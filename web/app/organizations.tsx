@@ -29,10 +29,12 @@ const labels: Record<string, string> = {
 };
 export function OrganizationsPanel({
   onChanged,
+  mode,
   globalAdmin = true,
   organizationID = "default",
 }: {
   onChanged: () => void;
+  mode: "organizations" | "roles";
   globalAdmin?: boolean;
   organizationID?: string;
 }) {
@@ -41,25 +43,24 @@ export function OrganizationsPanel({
     [roles, setRoles] = useState<Role[]>([]),
     [members, setMembers] = useState<Member[]>([]);
   const [permissions, setPermissions] = useState<string[]>([]),
-    [editing, setEditing] = useState<Role | null>(null),
-    [roleOrg, setRoleOrg] = useState(organizationID);
+    [editing, setEditing] = useState<Role | null>(null);
   const [error, setError] = useState<Message>(""),
     [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     try {
       const [o, r, m] = await Promise.all([
         api<Org[]>("/organizations"),
-        api<{ roles: Role[]; permissions: string[] }>("/roles"),
-        api<Member[]>(globalAdmin ? "/users" : "/role-members"),
+        mode === "roles" ? api<{ roles: Role[]; permissions: string[] }>("/roles") : Promise.resolve({ roles: [], permissions: [] }),
+        mode === "roles" ? api<Member[]>(globalAdmin ? "/users" : "/role-members") : Promise.resolve([]),
       ]);
       setOrgs(o);
-      setRoles(r.roles);
+      setRoles(r.roles.filter(role => (role.organizationID || "default") === organizationID));
       setPermissions(r.permissions);
-      setMembers(m);
+      setMembers(m.filter(member => (member.organizationID || "default") === organizationID));
     } catch (e) {
       setError((e as Error).message);
     }
-  }, [globalAdmin]);
+  }, [globalAdmin, mode, organizationID]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -95,7 +96,7 @@ export function OrganizationsPanel({
         editing ? "PATCH" : "POST",
         {
           name: d.get("name"),
-          organizationID: roleOrg,
+          organizationID,
           permissions: d.getAll("permissions"),
         },
       )
@@ -115,7 +116,7 @@ export function OrganizationsPanel({
           {t(error)}
         </p>
       )}
-      {globalAdmin && (
+      {mode === "organizations" && globalAdmin && (
         <section className="section-stack" aria-label={t("组织管理")}>
           <form className="form-stack" onSubmit={createOrg}>
             <h3>{t("创建组织")}</h3>
@@ -180,6 +181,7 @@ export function OrganizationsPanel({
           </div>
         </section>
       )}
+      {mode === "roles" && <>
       <section className="section-stack" aria-label={t("角色管理")}>
       <form
         key={editing?.id || "new"}
@@ -189,18 +191,7 @@ export function OrganizationsPanel({
         <h3>{editing ? t("编辑角色") : t("创建角色")}</h3>
         <label className="field">
           <span>{t("角色所属组织")}</span>
-          <select
-            aria-label={t("角色所属组织")}
-            value={roleOrg}
-            disabled={!!editing || !globalAdmin}
-            onChange={(e) => setRoleOrg(e.target.value)}
-          >
-            {orgs.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.name}
-              </option>
-            ))}
-          </select>
+          <input readOnly value={orgName(organizationID) || organizationID} />
         </label>
         <label className="field">
           <span>{t("角色名称")}</span>
@@ -264,7 +255,6 @@ export function OrganizationsPanel({
                     disabled={busy || r.manageable === false}
                     onClick={() => {
                       setEditing(r);
-                      setRoleOrg(r.organizationID || "default");
                     }}
                   >{t("编辑角色")}</button>
                   <button
@@ -349,6 +339,7 @@ export function OrganizationsPanel({
         </table>
       </div>
       </section>
+      </>}
     </div>
   );
 }

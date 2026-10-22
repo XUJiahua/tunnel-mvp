@@ -17,6 +17,8 @@ import { MonitoringHistory } from "./history";
 import { ClusterPanel } from "./cluster";
 import { BulkApplications, type BulkRow } from "./bulk";
 import { useConsoleNavigation } from "./console-navigation";
+import { WorkspaceNavigation, navigationGroups, navigationScope } from "./workspace-navigation";
+import { Icon } from "./icons";
 import { OrganizationsPanel } from "./organizations";
 import { AdministratorsPanel } from "./administrators";
 import { GroupsPanel } from "./groups";
@@ -83,84 +85,7 @@ type Probe = {
 type Dialog = "site" | "service" | "user" | null;
 type Enrollment = { id: string; name: string; token: string };
 
-function Icon({ name, size = 20 }: { name: string; size?: number }) {
 
-  const paths: Record<string, ReactNode> = {
-    panel: (<><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M9 3v18M14 9l3 3-3 3" /></>),
-    grid: (
-      <>
-        <rect x="3" y="3" width="7" height="7" rx="1.5" />
-        <rect x="14" y="3" width="7" height="7" rx="1.5" />
-        <rect x="3" y="14" width="7" height="7" rx="1.5" />
-        <rect x="14" y="14" width="7" height="7" rx="1.5" />
-      </>
-    ),
-    server: (
-      <>
-        <rect x="3" y="3" width="18" height="7" rx="2" />
-        <rect x="3" y="14" width="18" height="7" rx="2" />
-        <path d="M7 6.5h.01M7 17.5h.01M15 6.5h3M15 17.5h3" />
-      </>
-    ),
-    apps: (
-      <>
-        <rect x="3" y="4" width="18" height="16" rx="2" />
-        <path d="M3 9h18M7 6.5h.01M10 6.5h.01M8 13h8M8 16h5" />
-      </>
-    ),
-    users: (
-      <>
-        <circle cx="9" cy="8" r="3" />
-        <path d="M3 21v-3a6 6 0 0 1 12 0v3M16 5a3 3 0 0 1 0 6M21 21v-3a6 6 0 0 0-4-5" />
-      </>
-    ),
-    arrow: (
-      <>
-        <path d="M7 17 17 7M7 7h10v10" />
-      </>
-    ),
-    plus: <path d="M12 5v14M5 12h14" />,
-    refresh: (
-      <>
-        <path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-2l2 3M4 16l2 3a7 7 0 0 0 12-2" />
-      </>
-    ),
-    logout: (
-      <>
-        <path d="M9 4H4v16h5M14 8l4 4-4 4M9 12h10" />
-      </>
-    ),
-    shield: (
-      <>
-        <path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3Z" />
-        <path d="m8 12 3 3 5-6" />
-      </>
-    ),
-    link: (
-      <>
-        <path
-          d="m10 13 4-4M8 16l-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0M16 8l1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0"
-          transform="translate(0 -1)"
-        />
-      </>
-    ),
-  };
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {paths[name] || paths.apps}
-    </svg>
-  );
-}
 function Logo() {
 
   return (
@@ -239,13 +164,12 @@ export default function Home() {
   const [bulkDrafts, setBulkDrafts] = useState<Record<string, BulkRow[]>>({});
   const refreshGeneration = useRef(0);
   const [navigationCollapsed, setNavigationCollapsed] = useState(false);
-  const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
-  const [smallScreen, setSmallScreen] = useState(false);
-  const navigationToggle = useRef<HTMLButtonElement>(null);
 
   const [sites, setSites] = useState<Site[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   const [users, setUsers] = useState<User[]>([]);
+  const [allUsers, setAllUsers] = useState<User[]>([]);
+  const [clusterEnabled, setClusterEnabled] = useState(false);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
@@ -261,10 +185,6 @@ export default function Home() {
   } | null>(null);
   const [probing, setProbing] = useState("");
   const [opening, setOpening] = useState("");
-  const navigationExpanded = smallScreen ? mobileNavigationOpen : !navigationCollapsed;
-  const navigationLabel = smallScreen
-    ? mobileNavigationOpen ? t("收起导航菜单") : t("展开导航菜单")
-    : navigationCollapsed ? t("展开侧边栏") : t("收起侧边栏");
   const root = user?.role === "admin";
   const bulkScope = `${user?.id || ""}:${root ? organization : user?.organizationID || "default"}`;
   const permitted = (p: string) => !!root || !!user?.permissions?.includes(p);
@@ -283,9 +203,9 @@ export default function Home() {
     if (!user) return;
     const permissions: Record<string, string> = {
       agents: "sites:manage", users: "members:manage", groups: "groups:manage",
-      bulk: "applications:manage", organizations: "roles:manage", audit: "audit:read",
+      bulk: "applications:manage", roles: "roles:manage", audit: "audit:read",
     };
-    if (!root && (tab === "administrators" || permissions[tab] && !user.permissions?.includes(permissions[tab]))) setTab("overview", true);
+    if (!root && (["administrators", "organizations", "member-sessions", "cluster"].includes(tab) || permissions[tab] && !user.permissions?.includes(permissions[tab]))) setTab("overview", true);
     if (!root && organization !== (user.organizationID || "default")) setOrganization(user.organizationID || "default", true);
     if (root && organizations.length && !organizations.some(org => org.id === organization)) setOrganization(organizations[0].id, true);
   }, [user, root, tab, organization, organizations, setTab, setOrganization]);
@@ -300,27 +220,10 @@ export default function Home() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [user, hasBulkDraft]);
 
-  useEffect(() => {
-    try { setNavigationCollapsed(localStorage.getItem("tunnel.navigation.v1.collapsed") === "true"); } catch { /* Navigation preferences are optional. */ }
-    const media = window.matchMedia("(max-width: 800px)");
-    const resize = () => setSmallScreen(media.matches);
-    resize();
-    media.addEventListener("change", resize);
-    return () => media.removeEventListener("change", resize);
-  }, []);
-
-
-  function toggleNavigation() {
-    if (smallScreen) { setMobileNavigationOpen((open) => !open); return; }
-    const collapsed = !navigationCollapsed;
-    setNavigationCollapsed(collapsed);
-    try { localStorage.setItem("tunnel.navigation.v1.collapsed", String(collapsed)); } catch { /* Keep the current page usable without storage. */ }
-  }
-
   const refresh = useCallback(
     async (u: User) => {
       const generation = ++refreshGeneration.current;
-      const [rawSites, rawServices, rawUsers, health, orgs, rawAgents] = await Promise.all(
+      const [rawSites, rawServices, rawUsers, health, orgs, rawAgents, cluster] = await Promise.all(
         [
           api<Site[]>("/sites"),
           api<Service[]>("/services"),
@@ -333,6 +236,7 @@ export default function Home() {
           api<{ id: string; name: string }[]>("/organizations"),
           u.role === "admin" || u.permissions?.includes("sites:manage")
             ? api<EnrolledAgent[]>("/agents") : Promise.resolve([]),
+          u.role === "admin" ? api<{ enabled: boolean }>("/cluster/status").catch(() => undefined) : Promise.resolve(undefined),
         ],
       );
       if (generation !== refreshGeneration.current) return;
@@ -340,7 +244,7 @@ export default function Home() {
         u.role !== "admin" || (v.organizationID || "default") === organization;
       const a = rawSites.filter(owned),
         b = rawServices.filter(owned),
-        c = rawUsers.filter((v) => v.role === "admin" || owned(v));
+        c = rawUsers.filter((v) => v.role !== "admin" && owned(v));
       setOrganizations(orgs);
       setProbes((previous) => {
         const next: Record<string, Probe> = {};
@@ -366,6 +270,8 @@ export default function Home() {
       setAgents(rawAgents.filter((agent) => a.some((site) => site.id === agent.siteID)));
       setServices(b);
       setUsers(c);
+      setAllUsers(rawUsers);
+      if (cluster) setClusterEnabled(cluster.enabled);
       setConnected(true);
     },
     [organization],
@@ -447,6 +353,8 @@ export default function Home() {
       setSites([]);
       setServices([]);
       setUsers([]);
+      setAllUsers([]);
+      setClusterEnabled(false);
       setEnrollment(null);
       setOnboarding({ open: false });
       setAgents([]);
@@ -585,14 +493,17 @@ export default function Home() {
     overview: [t("让每个内网，触手可及。"), t("一个入口，连接分散的站点与应用。")],
     sites: [t("站点"), t("连接你的数据面，建立安全的出站隧道。")],
     services: [t("应用"), t("从这里进入已授权的内网服务。")],
-    users: [t("访问权限"), t("为成员分配整站或单独应用访问权限。")],
+    users: [t("成员与权限"), t("为成员分配整站或单独应用访问权限。")],
     agents: [t("Agent 实例"), t("独立凭据、连接归属与故障切换。")],
     history: [t("监控历史"), t("业务健康与响应延迟，按应用授权可见。")],
     bulk: [t("批量应用"), t("批量创建、迁移或删除同组织应用。")],
-    organizations: [t("组织与角色"), t("设置组织边界、管理能力和角色成员。")],
-    administrators: [t("管理员"), t("管理全局管理员，敏感变更需要再次验证密码。")],
+    organizations: [t("组织管理"), t("创建和管理全部组织的边界。")],
+    roles: [t("角色与权限"), t("管理当前组织的角色能力与成员分配。")],
+    "member-sessions": [t("成员会话"), t("查看全部组织的活跃会话，并撤销指定设备的访问。")],
+    cluster: [t("集群节点"), t("查看控制面节点与共享观测状态。")],
+    administrators: [t("全局管理员"), t("管理全局管理员，敏感变更需要再次验证密码。")],
     groups: [t("用户组与邀请"), t("管理共享授权，并邀请成员自行设置密码。")],
-    sessions: [t("登录设备"), t("查看活跃会话，并撤销指定设备的访问。")],
+    sessions: [t("我的登录设备"), t("查看活跃会话，并撤销指定设备的访问。")],
     audit: [t("审计日志"), t("查询访问、权限变更与健康状态变化。")],
   };
 
@@ -850,159 +761,44 @@ export default function Home() {
     </div>
   );
 
+  const navGroups = navigationGroups(user, clusterEnabled);
+  const scope = navigationScope(tab, !!root);
+  const organizationName = organizations.find(org => org.id === organization)?.name || organization;
+  const scopeName = scope === "personal" ? t("个人账户") : scope === "global" ? t("全部组织") : organizationName;
+  const activeGroup = navGroups.find(group => group.items.some(item => item.id === (tab === "bulk" ? "services" : tab)));
+  function navigate(view: string) {
+    setTab(view);
+    setSearch("");
+    setSiteFilter("");
+  }
+  const accountActions = <>
+    {user.passwordLogin && <button type="button" onClick={() => { setError(""); setEditor({ kind: "password" }); }}>{t("修改密码")}</button>}
+    {user.sessionMethod === "oidc" && authOptions.oidcLogout && <button type="button" onClick={async () => {
+      if (hasBulkDraft && !window.confirm(t("还有未提交的批量应用，退出登录会丢失这些输入。确定退出？"))) return;
+      try { const result = await api<{ url: string }>("/logout/identity", "POST"); window.location.assign(result.url); }
+      catch (e) { setError((e as Error).message); }
+    }}>{t("退出统一身份")}</button>}
+    <button type="button" onClick={() => void logout()}>{t("退出登录")}</button>
+  </>;
   return (
-    <div className={`shell${navigationCollapsed ? " navigation-collapsed" : ""}${mobileNavigationOpen ? " mobile-navigation-open" : ""}`}>
-      <aside className="sidebar" aria-label={t("主导航")}>
-        <div className="sidebar-header">
-          <Logo />
-          <button ref={navigationToggle} type="button" className="icon-button sidebar-toggle"
-            aria-label={navigationLabel} title={navigationLabel}
-            aria-expanded={navigationExpanded}
-            aria-controls="workspace-navigation" onClick={toggleNavigation}>
-            <Icon name="panel" size={19} />
-          </button>
-        </div>
-        <div className="sidebar-scroll" id="workspace-navigation">
-          <div className="workspace">
-            <span className="workspace-avatar">T</span>
-            <div>
-              <strong>{t("我的工作空间")}</strong>
-              <small>{t("自托管控制面")}</small>
-            </div>
-            <span className="version">MVP</span>
-          </div>
-          {root && (
-            <label className="field">
-              <span>{t("组织范围")}</span>
-              <select
-                aria-label={t("组织范围")}
-                value={organization}
-                onChange={(e) => {
-                  setOrganization(e.target.value);
-                  setSearch("");
-                  setSiteFilter("");
-                  setEditor(null);
-                  setDialog(null);
-                  setOnboarding({ open: false });
-                  setProbes({});
-                }}
-              >
-                {organizations.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <span className="nav-label">{t("工作空间")}</span>
-          <nav aria-label={t("工作空间")}>
-            {[
-              ["overview", "grid", t("概览")],
-              ["sites", "server", t("站点")],
-              ["services", "apps", t("应用")],
-              ["sessions", "shield", t("登录设备")],
-              ["history", "grid", t("监控历史")],
-              ...(permitted("sites:manage")
-                ? [["agents", "server", t("Agent 实例")]]
-                : []),
-              ...(permitted("members:manage")
-                ? [["users", "users", t("访问权限")]]
-                : []),
-              ...(permitted("groups:manage")
-                ? [["groups", "users", t("用户组与邀请")]]
-                : []),
-              ...(permitted("applications:manage")
-                ? [["bulk", "apps", t("批量应用")]]
-                : []),
-              ...(permitted("roles:manage")
-                ? [["organizations", "grid", t("组织与角色")]]
-                : []),
-              ...(root ? [["administrators", "shield", t("管理员")]] : []),
-              ...(permitted("audit:read")
-                ? [["audit", "shield", t("审计日志")]]
-                : []),
-            ].map(([key, icon, label]) => (
-              <button
-                key={key}
-                aria-label={label}
-                aria-current={tab === key ? "page" : undefined}
-                title={label}
-                className={tab === key ? "active" : ""}
-                onClick={() => {
-                  setTab(key);
-                  setSearch("");
-                  setSiteFilter("");
-                  if (smallScreen) {
-                    setMobileNavigationOpen(false);
-                    navigationToggle.current?.focus();
-                  }
-                }}
-              >
-                <Icon name={icon} />
-                <span className="nav-text">{label}</span>
-                {key === "sites" && <span className="nav-count">{formatNumber(sites.length)}</span>}
-                {key === "services" && <span className="nav-count">{formatNumber(services.length)}</span>}
-              </button>
-            ))}
-          </nav>
-          <div className="sidebar-note">
-            <Icon name="shield" />
-            <strong>{t("连接，由内向外")}</strong>
-            <p>{t("Agent 主动建立隧道")}<br />{t("内网无需开放入站端口")}</p>
-          </div>
-        </div>
-        <div className="profile">
-          <span className="avatar">
-            {user.username.slice(0, 1).toUpperCase()}
-          </span>
-          <div className="profile-details">
-            <strong>{user.username}</strong>
-            <small>{admin ? t("管理员") : t("站点成员")}</small>
-          </div>
-          <button
-            className="icon-button"
-            aria-label={t("退出登录")}
-            onClick={logout}
-          >
-            <Icon name="logout" size={19} />
-          </button>
-        </div>
-      </aside>
+    <div className={`shell${navigationCollapsed ? " navigation-collapsed" : ""}`}>
+      <WorkspaceNavigation key={user.id} user={user} tab={tab} groups={navGroups} scopeName={scopeName}
+        scope={scope} organization={organization} organizations={organizations} collapsed={navigationCollapsed}
+        onCollapsed={setNavigationCollapsed} onNavigate={navigate} logo={<Logo />} accountActions={accountActions}
+        counts={{ sites: sites.length, services: services.length }}
+        onOrganization={(value) => {
+          setOrganization(value); setSearch(""); setSiteFilter(""); setEditor(null); setDialog(null);
+          setOnboarding({ open: false }); setProbes({});
+        }} />
       <div className="main">
         <header className="topbar">
-          <div>
-            <span className="breadcrumb">{t("工作空间")}</span>
-            <span className="slash">/</span>
+          <div className="console-breadcrumb" aria-label={t("当前位置")}>
+            <span className="breadcrumb">{scopeName}</span><span className="slash">/</span>
+            {activeGroup && <><span className="breadcrumb-group">{t(activeGroup.label)}</span><span className="slash breadcrumb-group">/</span></>}
             <span>{tab === "overview" ? t("概览") : titles[tab][0]}</span>
           </div>
           <div className="topbar-status">
             <LanguageSwitcher />
-            {user.sessionMethod === "oidc" && authOptions.oidcLogout && (
-              <button
-                className="subtle"
-                onClick={async () => {
-                  try {
-                    const result = await api<{ url: string }>(
-                      "/logout/identity",
-                      "POST",
-                    );
-                    window.location.assign(result.url);
-                  } catch (e) {
-                    setError((e as Error).message);
-                  }
-                }}
-              >{t("退出统一身份")}</button>
-            )}
-            {user.passwordLogin && (
-              <button
-                className="subtle"
-                onClick={() => {
-                  setError("");
-                  setEditor({ kind: "password" });
-                }}
-              >{t("修改密码")}</button>
-            )}
             <span className="connection-status" role="status"><span className={`dot ${connected ? "green" : ""}`} />
             {connected ? t("控制面已连接") : t("控制面连接中断")}</span>
             <button
@@ -1026,15 +822,15 @@ export default function Home() {
               <span className="eyebrow">
                 {tab === "overview"
                   ? t("YOUR NETWORK, CONNECTED")
-                  : t("工作空间") + " / " + titles[tab][0]}
+                  : scopeName + " / " + titles[tab][0]}
               </span>
-              <h1>{titles[tab][0]}</h1>
+              <h1 tabIndex={-1}>{titles[tab][0]}</h1>
               <p>{titles[tab][1]}</p>
             </div>
             {tab === "sites"
               ? addButton("site", t("接入应用"))
               : tab === "services"
-                ? addButton("service", t("添加应用"))
+                ? <div className="button-group">{permitted("applications:manage") && <a className="secondary" href={`?view=bulk&org=${encodeURIComponent(organization)}`} onClick={(event) => { if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return; event.preventDefault(); navigate("bulk"); }}>{t("批量操作")}</a>}{addButton("service", t("添加应用"))}</div>
                 : tab === "users"
                   ? addButton("user", t("添加成员"))
                   : tab === "overview"
@@ -1175,6 +971,7 @@ export default function Home() {
               )}
             </>
           )}
+          {tab === "bulk" && <a className="back-to-applications" href={`?view=services&org=${encodeURIComponent(organization)}`} onClick={(event) => { if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return; event.preventDefault(); navigate("services"); }}>{t("返回应用")}</a>}
           {tab === "bulk" && permitted("applications:manage") && (
             <BulkApplications
               key={root ? organization : user.organizationID || "default"}
@@ -1194,7 +991,7 @@ export default function Home() {
           )}
           {tab === "history" && (
             <div className="panel-stack">
-            {root && <ClusterPanel />}
+
             <MonitoringHistory
               services={services.filter(
                 (s) =>
@@ -1204,8 +1001,10 @@ export default function Home() {
             </div>
           )}
           {tab === "sessions" && (
-            <SessionsPanel admin={!!root} onExpired={sessionExpired} />
+            <SessionsPanel scope="mine" onExpired={sessionExpired} />
           )}
+          {tab === "member-sessions" && root && <SessionsPanel scope="all" onExpired={sessionExpired} />}
+          {tab === "cluster" && root && <ClusterPanel />}
           {tab === "groups" && permitted("groups:manage") && (
             <GroupsPanel
               key={root ? organization : user.organizationID || "default"}
@@ -1219,14 +1018,14 @@ export default function Home() {
           )}
           {tab === "administrators" && root && (
             <AdministratorsPanel
-              members={users}
+              members={allUsers}
               onChanged={() => user && refresh(user)}
               onExpired={sessionExpired}
             />
           )}
           {tab === "audit" && permitted("audit:read") && <AuditPanel />}
-          {tab === "organizations" && permitted("roles:manage") && (
-            <OrganizationsPanel
+          {((tab === "organizations" && root) || (tab === "roles" && permitted("roles:manage"))) && (
+            <OrganizationsPanel key={`${tab}:${organization}`} mode={tab === "organizations" ? "organizations" : "roles"}
               globalAdmin={root}
               organizationID={
                 root ? organization : user.organizationID || "default"
@@ -1382,7 +1181,13 @@ export default function Home() {
               !("user" in editor) ||
               (v.organizationID || "") === (editor.user.organizationID || ""),
           )}
-          onClose={() => setEditor(null)}
+          onClose={() => {
+            setEditor(null);
+            if (editor.kind === "password") requestAnimationFrame(() => {
+              const trigger = document.querySelector<HTMLButtonElement>(".mobile-navigation-bar button, .profile-trigger");
+              trigger?.focus();
+            });
+          }}
           onSaved={async (reauth) => {
             setEditor(null);
             if (reauth) {

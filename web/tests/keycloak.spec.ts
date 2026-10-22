@@ -1,3 +1,4 @@
+import { navigate, accountAction } from "./navigation-helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { spawn, execFileSync, type ChildProcess } from "node:child_process";
 import { createHash, createHmac, randomBytes } from "node:crypto";
@@ -487,7 +488,7 @@ test("real Keycloak OTP, authorization, session revocation and back-channel logo
     await member.locator("#otp").fill(firstLoginCode);
     await member.locator("#kc-login").click();
     await expect(member.locator(".profile")).toContainText("keycloak-member");
-    await expect(member.getByRole("button", { name: "访问权限" })).toHaveCount(
+    await expect(member.getByRole("link", { name: "成员与权限" })).toHaveCount(
       0,
     );
     const demoLaunch = await member.request.post(
@@ -528,7 +529,7 @@ test("real Keycloak OTP, authorization, session revocation and back-channel logo
     await expect(demoPage.getByTestId("application-user")).toHaveText(
       "operator",
     );
-    await member.getByRole("button", { name: /^应用/ }).click();
+    await navigate(member, "应用");
     const popup = member.waitForEvent("popup");
     await member
       .getByRole("row")
@@ -643,9 +644,7 @@ test("real Keycloak OTP, authorization, session revocation and back-channel logo
     await member.locator("#otp").fill(secondLoginCode);
     await member.locator("#kc-login").click();
     await expect(member.locator(".profile")).toContainText("keycloak-member");
-    await member
-      .getByRole("button", { name: "退出统一身份", exact: true })
-      .click();
+    await accountAction(member, "退出统一身份");
     await member.getByRole("button", { name: "Logout", exact: true }).click();
     await expect(
       member.getByRole("button", { name: "登录控制台", exact: true }),

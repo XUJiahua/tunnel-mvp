@@ -1,3 +1,4 @@
+import { navigate } from "./navigation-helpers";
 import { test, expect } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
@@ -104,7 +105,7 @@ test("administrator password proof, last recovery account and role revocation", 
       return (await r.json())[0]?.online;
     })
     .toBe(true);
-  await page.getByRole("button", { name: "管理员", exact: true }).click();
+  await navigate(page, "全局管理员");
   const rootRow = page
     .getByRole("row")
     .filter({ has: page.getByText("admin", { exact: true }) });
@@ -125,7 +126,7 @@ test("administrator password proof, last recovery account and role revocation", 
   try {
     await login(second, "second-admin");
     expect((await second.request.get(url + "/api/users")).status()).toBe(200);
-    await second.getByRole("button", { name: /^应用/ }).click();
+    await navigate(second, "应用");
     const popup = second.waitForEvent("popup");
     await second.getByRole("button", { name: "打开", exact: true }).click();
     const app = await popup;

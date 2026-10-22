@@ -1,3 +1,4 @@
+import { navigate, accountAction } from "./navigation-helpers";
 import { test, expect } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
@@ -219,7 +220,7 @@ test("enroll site, open and log in to internal app, enforce viewer permissions",
   ).toBeVisible();
   await diagnosis.getByRole("button", { name: "关闭", exact: true }).click();
 
-  await page.getByRole("button", { name: "访问权限", exact: true }).click();
+  await navigate(page, "成员与权限");
   await page.getByRole("button", { name: "添加成员", exact: true }).click();
   await page.getByLabel("用户名", { exact: true }).fill("reader");
   await page.getByLabel("初始密码").fill(password);
@@ -240,7 +241,7 @@ test("enroll site, open and log in to internal app, enforce viewer permissions",
     viewer.getByRole("heading", { name: "北京研发环境", exact: true }),
   ).toHaveCount(0);
   await expect(
-    viewer.getByRole("button", { name: "访问权限", exact: true }),
+    viewer.getByRole("link", { name: "成员与权限", exact: true }),
   ).toHaveCount(0);
   // Resource edits retain identity and application-only grants hide siblings.
   const memberRow = page
@@ -253,7 +254,7 @@ test("enroll site, open and log in to internal app, enforce viewer permissions",
   await page.getByLabel("数据面控制台 · 上海数据中心", { exact: true }).check();
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await viewer.getByRole("button", { name: "刷新数据", exact: true }).click();
-  await viewer.getByRole("button", { name: /^应用/ }).click();
+  await navigate(viewer, "应用");
   await expect(
     viewer.getByRole("cell", { name: "数据面控制台", exact: true }),
   ).toBeVisible();
@@ -261,10 +262,10 @@ test("enroll site, open and log in to internal app, enforce viewer permissions",
     viewer.getByRole("cell", { name: "白名单诊断", exact: true }),
   ).toHaveCount(0);
   await expect(
-    viewer.getByRole("button", { name: "审计日志", exact: true }),
+    viewer.getByRole("link", { name: "审计日志", exact: true }),
   ).toHaveCount(0);
 
-  await page.getByRole("button", { name: /^站点/ }).first().click();
+  await navigate(page, "站点");
   const siteCard = page.locator(".site-card").filter({
     has: page.getByRole("heading", { name: "上海数据中心", exact: true }),
   });
@@ -274,7 +275,7 @@ test("enroll site, open and log in to internal app, enforce viewer permissions",
   await expect(
     page.getByRole("heading", { name: "上海生产环境", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: /^应用/ }).first().click();
+  await navigate(page, "应用");
   const editable = page.getByRole("row").filter({
     has: page.getByRole("cell", { name: "数据面控制台", exact: true }),
   });
@@ -295,7 +296,7 @@ test("enroll site, open and log in to internal app, enforce viewer permissions",
     updatedRow.getByRole("button", { name: "检测连接", exact: true }),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: "审计日志", exact: true }).click();
+  await navigate(page, "审计日志");
   await page.getByLabel("事件类型", { exact: true }).fill("service_updated");
   await page.getByRole("button", { name: "查询审计", exact: true }).click();
   await expect(
@@ -306,7 +307,7 @@ test("enroll site, open and log in to internal app, enforce viewer permissions",
     fullPage: true,
   });
 
-  await viewer.getByRole("button", { name: "修改密码", exact: true }).click();
+  await accountAction(viewer, "修改密码");
   await viewer.getByLabel("当前密码", { exact: true }).fill(password);
   await viewer
     .getByLabel("新密码", { exact: true })
@@ -326,7 +327,7 @@ test("enroll site, open and log in to internal app, enforce viewer permissions",
   await expect(
     viewer.getByRole("heading", { name: "上海生产环境", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "访问权限", exact: true }).click();
+  await navigate(page, "成员与权限");
   await memberRow
     .getByRole("button", { name: "重置密码", exact: true })
     .click();
@@ -341,7 +342,7 @@ test("enroll site, open and log in to internal app, enforce viewer permissions",
   ).toBeVisible();
   await viewerContext.close();
 
-  await page.getByRole("button", { name: "概览", exact: true }).click();
+  await navigate(page, "概览");
   await expect(
     page.getByRole("heading", { name: "让每个内网，触手可及。" }),
   ).toBeVisible();

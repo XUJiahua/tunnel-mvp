@@ -1,3 +1,4 @@
+import { navigate, accountAction } from "./navigation-helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, writeFileSync, readFileSync, chmodSync, rmSync } from "node:fs";
@@ -175,7 +176,7 @@ for (const width of [390, 320]) test(`onboarding at ${width}px keeps scope, scro
   await page.keyboard.press("Escape");
   await page.reload();
   await page.getByRole("button", { name: "展开导航菜单", exact: true }).click();
-  await page.locator("nav").getByRole("button", { name: /^站点/ }).click();
+  await navigate(page, "站点");
   await page.locator(".site-card").filter({ hasText: enrollment.site.id }).getByRole("button", { name: "继续接入" }).click();
   await expect(page.getByRole("heading", { name: "在内网机器上启动 Agent" })).toBeVisible();
   await expect(page.locator(".onboarding-summary")).toContainText("observability.research.internal.example.com");
@@ -187,15 +188,23 @@ test("short desktop navigation scrolls, collapses and remembers its width", asyn
   const scroll = page.locator(".sidebar-scroll");
   const profile = await page.locator(".profile").boundingBox();
   expect(profile!.y + profile!.height).toBeLessThanOrEqual(500);
+  await page.getByRole("button", { name: "监控与审计", exact: true }).click();
+  await page.getByRole("button", { name: "全局管理", exact: true }).click();
   await scroll.hover(); await page.mouse.wheel(0, 1200);
   await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-  await expect(page.locator("nav").getByRole("button", { name: "审计日志", exact: true })).toBeInViewport();
+  await expect(page.locator("nav").getByRole("link", { name: "成员会话", exact: true })).toBeInViewport();
   const toggle = page.getByRole("button", { name: "收起侧边栏", exact: true });
   await toggle.click();
   const expand = page.getByRole("button", { name: "展开侧边栏", exact: true });
   await expect(expand).toHaveAttribute("aria-expanded", "false");
   expect((await page.locator(".sidebar").boundingBox())!.width).toBeLessThan(100);
-  await page.locator("nav").getByRole("button", { name: "站点", exact: true }).click();
+  const global = page.getByRole("button", { name: "全局管理", exact: true });
+  await global.click();
+  await expect(page.locator(".workspace-flyout .nav-text").first()).toBeVisible();
+  await expect(page.locator(".workspace-flyout .nav-text").first()).toHaveText("组织管理");
+  await page.keyboard.press("Escape"); await expect(global).toBeFocused();
+  await page.getByRole("button", { name: "接入与应用", exact: true }).click();
+  await page.locator(".workspace-flyout").getByRole("link", { name: "站点", exact: true }).click();
   await page.reload(); await expect(page.locator(".profile")).toContainText("admin");
   await expect(expand).toBeVisible();
   await expand.click(); expect((await page.locator(".sidebar").boundingBox())!.width).toBeGreaterThan(200);
@@ -209,15 +218,17 @@ test("short desktop navigation scrolls, collapses and remembers its width", asyn
 test("mobile navigation opens as a scrollable menu and returns to the page", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 500 }); await login(page);
   const toggle = page.getByRole("button", { name: "展开导航菜单", exact: true });
-  await expect(page.locator("nav")).toBeHidden();
+  await expect(page.locator(".navigation-drawer")).toBeHidden();
   await toggle.click();
   await expect(page.getByRole("button", { name: "收起导航菜单", exact: true })).toHaveAttribute("aria-expanded", "true");
   const scroll = page.locator(".sidebar-scroll");
+  await page.getByRole("button", { name: "监控与审计", exact: true }).click();
+  await page.getByRole("button", { name: "全局管理", exact: true }).click();
   await scroll.hover(); await page.mouse.wheel(0, 1000);
   await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-  await page.locator("nav").getByRole("button", { name: "审计日志", exact: true }).click();
-  await expect(page.locator("nav")).toBeHidden();
-  await expect(toggle).toBeFocused();
+  await page.getByRole("link", { name: "审计日志", exact: true }).click();
+  await expect(page.locator(".navigation-drawer")).toBeHidden();
+  await expect(page.locator(".page-heading h1")).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
@@ -284,13 +295,13 @@ test("returning from deployment edits the address without saving or keeping the 
 
 test("batch drafts survive panel switches and warn before leaving the page", async ({ page }) => {
   await login(page);
-  await page.getByRole("button", { name: "批量应用", exact: true }).click();
+  await navigate(page, "批量应用");
   await page.getByLabel("批量应用名称 1", { exact: true }).fill("未提交的应用");
   await page.getByLabel("批量内网地址 1", { exact: true }).fill(target);
   await page.getByRole("button", { name: "增加一行", exact: true }).click();
   await page.getByLabel("批量应用名称 2", { exact: true }).fill("第二个草稿");
-  await page.getByRole("button", { name: "站点", exact: true }).click();
-  await page.getByRole("button", { name: "批量应用", exact: true }).click();
+  await navigate(page, "站点");
+  await navigate(page, "批量应用");
   await expect(page.getByLabel("批量应用名称 1", { exact: true })).toHaveValue("未提交的应用");
   await expect(page.getByLabel("批量内网地址 1", { exact: true })).toHaveValue(target);
   await expect(page.getByLabel("批量应用名称 2", { exact: true })).toHaveValue("第二个草稿");
@@ -304,12 +315,12 @@ test("batch drafts survive panel switches and warn before leaving the page", asy
 
 test("console location restores the panel and filter and supports browser history", async ({ page }) => {
   await login(page);
-  await page.getByRole("button", { name: "应用", exact: true }).click();
+  await navigate(page, "应用");
   await page.getByPlaceholder("搜索应用、站点或地址…").fill("navigation-search");
   await expect(page).toHaveURL(/view=services/);
   await page.reload(); await expect(page.locator("h1")).toHaveText("应用");
   await expect(page.getByPlaceholder("搜索应用、站点或地址…")).toHaveValue("navigation-search");
-  await page.getByRole("button", { name: "站点", exact: true }).click();
+  await navigate(page, "站点");
   await page.goBack(); await expect(page.locator("h1")).toHaveText("应用");
   await expect(page.getByPlaceholder("搜索应用、站点或地址…")).toHaveValue("navigation-search");
   await page.goForward(); await expect(page.locator("h1")).toHaveText("站点");
@@ -321,7 +332,7 @@ test("batch drafts stay in their organization and are cleared on logout", async 
   await page.getByRole("button", { name: "刷新数据", exact: true }).click();
   const scope = page.getByRole("combobox", { name: "组织范围", exact: true });
   await expect(scope.locator(`option[value="${organization.id}"]`)).toHaveCount(1);
-  await page.getByRole("button", { name: "批量应用", exact: true }).click();
+  await navigate(page, "批量应用");
   const name = page.getByLabel("批量应用名称 1", { exact: true });
   await name.fill("默认组织草稿");
   await scope.selectOption(organization.id);
@@ -330,13 +341,13 @@ test("batch drafts stay in their organization and are cleared on logout", async 
   await scope.selectOption("default");
   await expect(name).toHaveValue("默认组织草稿");
   page.once("dialog", dialog => dialog.dismiss());
-  await page.getByRole("button", { name: "退出登录", exact: true }).click();
+  await accountAction(page, "退出登录");
   await expect(name).toHaveValue("默认组织草稿");
   page.once("dialog", dialog => dialog.accept());
-  await page.getByRole("button", { name: "退出登录", exact: true }).click();
+  await accountAction(page, "退出登录");
   await expect(page.getByRole("button", { name: "登录控制台", exact: true })).toBeVisible();
   await login(page);
-  await page.getByRole("button", { name: "批量应用", exact: true }).click();
+  await navigate(page, "批量应用");
   await expect(name).toHaveValue("");
   await scope.selectOption(organization.id);
   await expect(name).toHaveValue("");

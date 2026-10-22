@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 const views = new Set([
   "overview", "sites", "services", "sessions", "history", "agents",
-  "users", "groups", "bulk", "organizations", "administrators", "audit",
+  "users", "groups", "bulk", "organizations", "roles", "administrators", "audit", "member-sessions", "cluster",
 ]);
 type ConsoleLocation = { tab: string; search: string; siteFilter: string; organization: string };
 const initial: ConsoleLocation = { tab: "overview", search: "", siteFilter: "", organization: "default" };

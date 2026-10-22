@@ -1,3 +1,4 @@
+import { navigate } from "./navigation-helpers";
 import { test, expect } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
@@ -183,7 +184,7 @@ test("bulk resources, custom domain, mounted application login/upload and live m
         .length;
     })
     .toBe(2);
-  await page.getByRole("button", { name: "批量应用", exact: true }).click();
+  await navigate(page, "批量应用");
   await page
     .getByLabel("批量应用名称 1", { exact: true })
     .fill("Mounted console");
@@ -205,7 +206,7 @@ test("bulk resources, custom domain, mounted application login/upload and live m
   await expect(
     page.getByRole("cell", { name: "Mounted console", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: /^应用/ }).click();
+  await navigate(page, "应用");
   const row = page
     .getByRole("row")
     .filter({ has: page.getByText("Mounted console", { exact: true }) });
@@ -275,7 +276,7 @@ test("bulk resources, custom domain, mounted application login/upload and live m
       }),
     )
     .toBe(true);
-  await page.getByRole("button", { name: "批量应用", exact: true }).click();
+  await navigate(page, "批量应用");
   await page.getByLabel("选择应用 Mounted console", { exact: true }).check();
   await page.getByLabel("选择应用 Auxiliary", { exact: true }).check();
   await page.getByLabel("迁移到站点", { exact: true }).selectOption(b.site.id);
@@ -302,7 +303,7 @@ test("bulk resources, custom domain, mounted application login/upload and live m
   await expect(app.locator("body")).not.toContainText(
     "Mounted internal console",
   );
-  await page.getByRole("button", { name: /^应用/ }).click();
+  await navigate(page, "应用");
   const reopened = page.waitForEvent("popup");
   await page
     .getByRole("row")
@@ -353,7 +354,7 @@ test("bulk resources, custom domain, mounted application login/upload and live m
   );
   await renamed.close();
   await next.close();
-  await page.getByRole("button", { name: "批量应用", exact: true }).click();
+  await navigate(page, "批量应用");
   await page.getByLabel("选择应用 Mounted console", { exact: true }).check();
   await page.getByLabel("选择应用 Auxiliary", { exact: true }).check();
   page.once("dialog", (d) => d.accept());

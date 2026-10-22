@@ -15,18 +15,17 @@ type Session = {
   current: boolean;
 };
 export function SessionsPanel({
-  admin,
+  scope,
   onExpired,
 }: {
-  admin: boolean;
+  scope: "mine" | "all";
   onExpired: () => void;
 }) {
   const { t, formatDate } = useI18n();
-  const [all, setAll] = useState(false);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [error, setError] = useState<Message>("");
   const [busy, setBusy] = useState(false);
-  const endpoint = all ? "/sessions" : "/me/sessions";
+  const endpoint = scope === "all" ? "/sessions" : "/me/sessions";
   const load = useCallback(async () => {
     try {
       setSessions(await api<Session[]>(endpoint));
@@ -63,18 +62,6 @@ export function SessionsPanel({
         <p className="muted">{t("会话仅保留在当前 Server；IP 为直连地址，不信任转发头。撤销会同时关闭该会话的应用连接。")}</p>
         <button className="secondary" onClick={() => void load()}>{t("刷新会话")}</button>
       </div>
-      {admin && (
-        <label className="field">
-          <span>{t("会话范围")}</span>
-          <select
-            value={all ? "all" : "mine"}
-            onChange={(e) => setAll(e.target.value === "all")}
-          >
-            <option value="mine">{t("我的会话")}</option>
-            <option value="all">{t("全部成员会话")}</option>
-          </select>
-        </label>
-      )}
       {error && (
         <p className="form-error" role="alert">
           {t(error)}
