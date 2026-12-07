@@ -5,7 +5,7 @@
 ## 1. 升级现有部署
 
 1. 停止 Server，确认服务管理器不会再次拉起旧进程。
-2. 若旧程序支持 storage，用它执行 export/validate；始终另行备份整个停机目录、配置和凭据环境。v0.1.1 不支持 storage，按 [专项升级手册](upgrade-v0.1.1.md) 操作。
+2. 若旧程序支持 storage，用它执行 export/validate；始终另行备份整个停机目录、配置和凭据环境。当前版本不支持 v0.1.1 数据升级。
 3. 替换为本批二进制。JSON 旧数据直接兼容；SQLite v1–v9 首次被 Server 或 inspect/export 打开时会事务升级到 v10。失败回滚，排查后重试。
 4. 保持原本地管理员密码，先不启用 OIDC 启动并验收密码登录、原 Agent 令牌重连和应用访问，再安排 IdP 接入。
 
@@ -118,7 +118,7 @@ Keycloak 采用固定示例版本 `26.8.0`，遵循[官方容器入门](https://
 | Discovery 失败 | Issuer 精确值、realm 路径、网络、CA、端点 HTTPS 与 IdP 可用性；错误日志不会输出 secret |
 | 统一登录失败 | 本地成员是否存在/启用、Issuer/sub 是否精确匹配、client secret/redirect URI、ID Token audience/有效期和两端时钟 |
 | 多标签页登录失败 | 重新从登录页发起；同一浏览器以最新 flow Cookie 为准 |
-| Server 重启后回调失败 | JSON/SQLite pending flow 清空；PostgreSQL 检查 flow 是否超过 5 分钟或认证策略已改变，必要时重新发起登录 |
+| Server 重启后回调失败 | SQLite pending flow 清空；PostgreSQL 检查 flow 是否超过 5 分钟或认证策略已改变，必要时重新发起登录 |
 | 登录拥塞返回 429 | 最多 256 条 pending，5 分钟到期清理；检查 IdP 故障和重复发起请求 |
 | 专用成员无法重置密码 | 在 IdP 管理密码；本地 API 不为其创建备用密码 |
 | IdP 注销后仍能访问 | 检查 back-channel/RP 注销及 sid/sub 范围；Keycloak 禁用同步需显式配置，其他 IdP 禁用不自动等同于注销。紧急使用本地禁用 |

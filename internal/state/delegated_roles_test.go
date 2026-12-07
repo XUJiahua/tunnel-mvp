@@ -10,7 +10,7 @@ func TestRoleDelegationPermissionAndV9Upgrade(t *testing.T) {
 	s := organizationSample(t)
 	dir := t.TempDir()
 	r := mustOpen(t, dir, SQLite, s)
-	if _, e := r.disk.(*sqliteBackend).db.Exec("PRAGMA user_version=9"); e != nil {
+	if _, e := r.disk.db.Exec("PRAGMA user_version=9"); e != nil {
 		t.Fatal(e)
 	}
 	r.Close()
@@ -30,7 +30,7 @@ func TestRoleDelegationPermissionAndV9Upgrade(t *testing.T) {
 	if _, e := Export(dir, SQLite, path); e != nil {
 		t.Fatal(e)
 	}
-	for _, kind := range []string{JSON, SQLite} {
+	for _, kind := range []string{SQLite} {
 		dest := t.TempDir()
 		if _, e := Restore(dest, kind, path); e != nil {
 			t.Fatal(e)

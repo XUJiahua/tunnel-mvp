@@ -13,7 +13,6 @@ import (
 	"github.com/gofrs/flock"
 )
 
-const JSON = "json"
 const SQLite = "sqlite"
 
 // Repository makes state changes atomic: rejected callbacks or failed durable
@@ -24,15 +23,11 @@ type Repository interface {
 	Update(func(*State) error) error
 	Close() error
 }
-type backend interface {
-	save(State) error
-	close() error
-}
 type Store struct {
 	queryReadFailures atomic.Uint64
 	mu                sync.RWMutex
 	state             State
-	disk              backend
+	disk              *sqliteBackend
 	lock              *flock.Flock
 	closed            bool
 	epoch             string
@@ -41,12 +36,10 @@ type Store struct {
 
 func Filename(kind string) (string, error) {
 	switch kind {
-	case JSON:
-		return "state.json", nil
 	case SQLite:
 		return "state.db", nil
 	default:
-		return "", fmt.Errorf("storage must be json or sqlite")
+		return "", fmt.Errorf("local storage must be sqlite")
 	}
 }
 func lockDir(dir string) (*flock.Flock, error) {
@@ -108,8 +101,8 @@ func exists(path string) (bool, error) {
 	return false, err
 }
 
-// Open keeps the legacy JSON default. initialize is called only for a genuinely
-// new directory and never when an existing backend cannot be read or validated.
+// Open opens the SQLite repository. initialize is called only when the database
+// does not exist, never when an existing database cannot be read or validated.
 func Open(dir, kind string, initialize func() (State, error)) (*Store, error) {
 	name, err := Filename(kind)
 	if err != nil {
@@ -141,10 +134,6 @@ func Open(dir, kind string, initialize func() (State, error)) (*Store, error) {
 	if err := CheckOperationsRestore(dir); err != nil {
 		return nil, err
 	}
-	jsonExists, err := exists(filepath.Join(dir, "state.json"))
-	if err != nil {
-		return nil, err
-	}
 	dbExists, err := exists(filepath.Join(dir, "state.db"))
 	if err != nil {
 		return nil, err
@@ -154,19 +143,9 @@ func Open(dir, kind string, initialize func() (State, error)) (*Store, error) {
 			return nil, err
 		}
 	}
-	if kind == JSON && dbExists {
-		return nil, fmt.Errorf("state.db exists; select --storage sqlite or restore a backup into a new directory")
-	}
-	if kind == SQLite && jsonExists && !dbExists {
-		return nil, fmt.Errorf("legacy state.json exists; run storage migrate before selecting sqlite")
-	}
-	hasFile := jsonExists
-	if kind == SQLite {
-		hasFile = dbExists
-	}
 	path := filepath.Join(dir, name)
-	if hasFile {
-		s.disk, s.state, err = readBackend(path, kind)
+	if dbExists {
+		s.disk, s.state, err = openSQLite(path)
 	} else {
 		if initialize == nil {
 			return nil, fmt.Errorf("state does not exist")
@@ -176,10 +155,10 @@ func Open(dir, kind string, initialize func() (State, error)) (*Store, error) {
 			err = Validate(&s.state)
 		}
 		if err == nil {
-			err = publishState(dir, kind, s.state)
+			err = publishSQLite(dir, s.state)
 		}
 		if err == nil {
-			s.disk, s.state, err = readBackend(path, kind)
+			s.disk, s.state, err = openSQLite(path)
 		}
 	}
 	if err != nil {
@@ -190,13 +169,6 @@ func Open(dir, kind string, initialize func() (State, error)) (*Store, error) {
 	}
 	success = true
 	return s, nil
-}
-func readBackend(path, kind string) (backend, State, error) {
-	if kind == JSON {
-		s, err := readLegacy(path)
-		return &jsonBackend{path: path}, s, err
-	}
-	return openSQLite(path)
 }
 func (s *Store) Snapshot() State { s.mu.RLock(); defer s.mu.RUnlock(); return Clone(s.state) }
 func (s *Store) Update(fn func(*State) error) error {

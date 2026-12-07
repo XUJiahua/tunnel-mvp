@@ -11,10 +11,12 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/XUJiahua/tunnel-mvp/internal/config"
 	"github.com/XUJiahua/tunnel-mvp/internal/state"
 )
 
 type agentConnection struct {
+	setupRevision                                                             uint64
 	key, siteID, instanceID, organizationID, remoteIP, version, policyVersion string
 	connectedAt                                                               time.Time
 	generation                                                                uint64
@@ -87,10 +89,13 @@ func (c *agentChannel) Close() error {
 	return err
 }
 func (s *Server) dialSite(ctx context.Context, site, service, network, address string) (net.Conn, error) {
+	if pin, ok := ctx.Value(agentProbeKey{}).(*agentPin); ok {
+		return s.dialPinnedAgent(ctx, pin, service, network, address)
+	}
 	if s.cluster != nil {
 		return s.dialClusterSite(ctx, site, service, network, address)
 	}
-	candidates := s.connectedAgents(site)
+	candidates := s.routingAgents(site)
 	if len(candidates) == 0 {
 		return nil, fmt.Errorf("site Agent is offline")
 	}
@@ -120,24 +125,28 @@ func (s *Server) dialSite(ctx context.Context, site, service, network, address s
 }
 
 type agentView struct {
-	AppliedPolicyVersion string     `json:"appliedPolicyVersion,omitempty"`
-	DesiredPolicyVersion string     `json:"desiredPolicyVersion"`
-	RequiresRotation     bool       `json:"requiresRotation"`
-	ID                   string     `json:"id"`
-	SiteID               string     `json:"siteID"`
-	Name                 string     `json:"name"`
-	Disabled             bool       `json:"disabled"`
-	Legacy               bool       `json:"legacy"`
-	Online               bool       `json:"online"`
-	CreatedAt            time.Time  `json:"createdAt"`
-	ConnectedAt          *time.Time `json:"connectedAt,omitempty"`
-	ActiveChannels       int64      `json:"activeChannels"`
-	RemoteIP             string     `json:"remoteIP,omitempty"`
-	ReportedVersion      string     `json:"reportedVersion,omitempty"`
+	PendingVerification  bool                   `json:"pendingVerification"`
+	Hostname             string                 `json:"hostname,omitempty"`
+	AutomaticName        bool                   `json:"automaticName,omitempty"`
+	Enrollment           *state.AgentEnrollment `json:"enrollment,omitempty"`
+	AppliedPolicyVersion string                 `json:"appliedPolicyVersion,omitempty"`
+	DesiredPolicyVersion string                 `json:"desiredPolicyVersion"`
+	RequiresRotation     bool                   `json:"requiresRotation"`
+	ID                   string                 `json:"id"`
+	SiteID               string                 `json:"siteID"`
+	Name                 string                 `json:"name"`
+	Disabled             bool                   `json:"disabled"`
+	Legacy               bool                   `json:"legacy"`
+	Online               bool                   `json:"online"`
+	CreatedAt            time.Time              `json:"createdAt"`
+	ConnectedAt          *time.Time             `json:"connectedAt,omitempty"`
+	ActiveChannels       int64                  `json:"activeChannels"`
+	RemoteIP             string                 `json:"remoteIP,omitempty"`
+	ReportedVersion      string                 `json:"reportedVersion,omitempty"`
 }
 
 func (s *Server) agentView(a state.AgentRegistration) agentView {
-	v := agentView{RequiresRotation: a.RequiresRotation, ID: a.ID, SiteID: a.SiteID, Name: a.Name, Disabled: a.Disabled, CreatedAt: a.CreatedAt}
+	v := agentView{PendingVerification: a.PendingVerification, Hostname: a.Hostname, AutomaticName: a.AutomaticName, Enrollment: a.Enrollment, RequiresRotation: a.RequiresRotation, ID: a.ID, SiteID: a.SiteID, Name: a.Name, Disabled: a.Disabled, CreatedAt: a.CreatedAt}
 	p := a.Policy
 	if p == nil {
 		empty := state.EmptyAgentPolicy()
@@ -244,7 +253,7 @@ func (s *Server) createAgent(w http.ResponseWriter, r *http.Request, u User) {
 		return
 	}
 	body.Name = strings.TrimSpace(body.Name)
-	if body.Name == "" || len(body.Name) > 100 {
+	if len(body.Name) > 100 {
 		fail(w, 400, "name must be 1–100 bytes")
 		return
 	}
@@ -256,6 +265,9 @@ func (s *Server) createAgent(w http.ResponseWriter, r *http.Request, u User) {
 	}
 	token := randomID()
 	a := state.AgentRegistration{ID: randomID()[:16], SiteID: siteID, Name: body.Name, TokenHash: digest(token), CreatedAt: time.Now().UTC()}
+	if a.Name == "" {
+		a.Name, a.AutomaticName = "等待设备连接", true
+	}
 	err := s.updateAuthorized(r, u, func(st *State) error {
 		count := 0
 		for _, a := range st.Agents {
@@ -288,25 +300,38 @@ func (s *Server) manageAgent(w http.ResponseWriter, r *http.Request, u User) {
 		return
 	}
 	var body struct {
-		Name     *string `json:"name"`
-		Disabled *bool   `json:"disabled"`
+		Name               *string `json:"name"`
+		Disabled           *bool   `json:"disabled"`
+		EnrollmentComplete *bool   `json:"enrollmentComplete"`
+		SiteName           *string `json:"siteName"`
+		ServiceName        *string `json:"serviceName"`
 	}
 	rotate := strings.HasSuffix(r.URL.Path, "/rotate")
 	if r.Method == "PATCH" {
 		if !decode(w, r, &body) {
 			return
 		}
-		if body.Name == nil && body.Disabled == nil {
+		if body.Name == nil && body.Disabled == nil && body.EnrollmentComplete == nil && body.SiteName == nil && body.ServiceName == nil {
 			fail(w, 400, "name or disabled required")
 			return
 		}
 		if body.Name != nil {
 			v := strings.TrimSpace(*body.Name)
-			if v == "" || len(v) > 100 {
+			if len(v) > 100 {
 				fail(w, 400, "name must be 1–100 bytes")
 				return
 			}
 			body.Name = &v
+		}
+		for _, name := range []*string{body.SiteName, body.ServiceName} {
+			if name != nil && len(strings.TrimSpace(*name)) > 100 {
+				fail(w, 400, "name must be at most 100 bytes")
+				return
+			}
+		}
+		if body.ServiceName != nil && !canManage(u, site.OrganizationID, "applications:manage") {
+			fail(w, 403, "application management permission required")
+			return
 		}
 	}
 	token := ""
@@ -332,7 +357,62 @@ func (s *Server) manageAgent(w http.ResponseWriter, r *http.Request, u User) {
 				a.RequiresRotation = false
 			}
 			if body.Name != nil {
-				a.Name = *body.Name
+				a.Name, a.AutomaticName = *body.Name, *body.Name == ""
+				if a.AutomaticName {
+					a.Name = a.Hostname
+					if a.Name == "" {
+						a.Name = "等待设备连接"
+					}
+				}
+			}
+			if body.EnrollmentComplete != nil {
+				if a.Enrollment == nil {
+					return fmt.Errorf("Agent has no enrollment")
+				}
+				if a.Enrollment.ExistingSite {
+					return fmt.Errorf("verify this Agent before enabling traffic")
+				}
+				a.Enrollment.Completed = *body.EnrollmentComplete
+			}
+			if a.Enrollment != nil && a.Enrollment.ExistingSite && (body.SiteName != nil || body.ServiceName != nil) {
+				return fmt.Errorf("existing-site enrollment cannot rename shared resources")
+			}
+			if body.SiteName != nil {
+				name := strings.TrimSpace(*body.SiteName)
+				if name == "" {
+					name = a.Hostname
+				}
+				if name == "" {
+					name = "等待设备连接"
+				}
+				for j := range st.Sites {
+					if st.Sites[j].ID == siteID {
+						st.Sites[j].Name = name
+					}
+				}
+				for j := range st.Agents {
+					if st.Agents[j].SiteID == siteID {
+						st.Agents[j].AutomaticSiteName = false
+					}
+				}
+			}
+			if body.ServiceName != nil {
+				if a.Enrollment == nil || a.Enrollment.ServiceID == "" {
+					return fmt.Errorf("no enrolled application")
+				}
+				for j := range st.Services {
+					if st.Services[j].ID == a.Enrollment.ServiceID && st.Services[j].SiteID == siteID {
+						name := strings.TrimSpace(*body.ServiceName)
+						if name == "" {
+							target, err := config.TargetURL(st.Services[j].URL)
+							if err != nil {
+								return err
+							}
+							name = targetDisplayName(target)
+						}
+						st.Services[j].Name = name
+					}
+				}
 			}
 			if body.Disabled != nil {
 				if !*body.Disabled && a.RequiresRotation {
@@ -371,7 +451,7 @@ func (s *Server) dialLocalGeneration(ctx context.Context, site, service, key str
 	s.tunnelMu.Lock()
 	c := s.connections[key]
 	s.tunnelMu.Unlock()
-	if c == nil || c.siteID != site || c.generation != generation || c.closing.Load() || s.cluster == nil || !s.cluster.valid() || s.cluster.draining.Load() {
+	if c == nil || !s.agentConnectionCurrent(ctx, c) || c.siteID != site || c.generation != generation || c.closing.Load() || s.cluster == nil || !s.cluster.valid() || s.cluster.draining.Load() {
 		return nil, state.ErrClusterLease
 	}
 	conn, err := s.tunnel.Dialer(c.key)(ctx, network, address)
@@ -404,6 +484,13 @@ func (s *Server) dialClusterSite(ctx context.Context, site, service, network, ad
 	if !s.cluster.valid() {
 		return nil, state.ErrClusterLease
 	}
+	eligible := view.Routes[:0]
+	for _, route := range view.Routes {
+		if !route.Agent.PendingVerification {
+			eligible = append(eligible, route)
+		}
+	}
+	view.Routes = eligible
 	if len(view.Routes) == 0 {
 		return nil, fmt.Errorf("site Agent is offline")
 	}
@@ -431,7 +518,7 @@ func (s *Server) dialClusterSite(ctx context.Context, site, service, network, ad
 }
 func (s *Server) siteAgentCount(site string) int {
 	if s.cluster == nil {
-		return len(s.connectedAgents(site))
+		return len(s.routingAgents(site))
 	}
 	if !s.cluster.valid() {
 		return 0
@@ -442,5 +529,11 @@ func (s *Server) siteAgentCount(site string) int {
 	if err != nil {
 		return 0
 	}
-	return len(view.Routes)
+	count := 0
+	for _, route := range view.Routes {
+		if !route.Agent.PendingVerification {
+			count++
+		}
+	}
+	return count
 }

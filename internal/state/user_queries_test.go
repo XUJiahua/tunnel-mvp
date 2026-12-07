@@ -12,7 +12,7 @@ import (
 )
 
 func TestUserContextProjectionOwnershipAndCommit(t *testing.T) {
-	for _, kind := range []string{JSON, SQLite} {
+	for _, kind := range []string{SQLite} {
 		t.Run(kind, func(t *testing.T) {
 			initial := organizationSample(t)
 			initial.Users[1].Identity = &Identity{Issuer: "https://id.example.com/realms/test", Subject: "reader-subject"}
@@ -65,7 +65,7 @@ func TestUserContextProjectionOwnershipAndCommit(t *testing.T) {
 
 func TestUserContextSQLAtomicFailureAndMetrics(t *testing.T) {
 	s := mustOpen(t, t.TempDir(), SQLite, organizationSample(t))
-	b := s.disk.(*sqliteBackend)
+	b := s.disk
 	before, _, err := s.UserContext("reader")
 	if err != nil {
 		t.Fatal(err)
@@ -104,7 +104,7 @@ func TestUserContextSQLAtomicFailureAndMetrics(t *testing.T) {
 }
 
 func TestUserContextConcurrentRoleRevision(t *testing.T) {
-	for _, kind := range []string{JSON, SQLite} {
+	for _, kind := range []string{SQLite} {
 		t.Run(kind, func(t *testing.T) {
 			initial := organizationSample(t)
 			initial.Roles[0].Name = "A"

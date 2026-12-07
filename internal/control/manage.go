@@ -37,6 +37,11 @@ func (s *Server) updateSite(w http.ResponseWriter, r *http.Request, u User) {
 			if site.ID == r.PathValue("id") && canManage(u, site.OrganizationID, "sites:manage") {
 				if body.Name != nil {
 					site.Name = *body.Name
+					for j := range st.Agents {
+						if st.Agents[j].SiteID == site.ID {
+							st.Agents[j].AutomaticSiteName = false
+						}
+					}
 				}
 				if body.LegacyDisabled != nil {
 					closeLegacy = *body.LegacyDisabled && !site.LegacyDisabled
@@ -136,6 +141,7 @@ func (s *Server) updateService(w http.ResponseWriter, r *http.Request, u User) {
 				changed = changed || svc.URL != target.String()
 				svc.Name, svc.URL = body.Name, target.String()
 				out = st.Services[i]
+				pruneGrantReferences(st)
 				return nil
 			}
 		}

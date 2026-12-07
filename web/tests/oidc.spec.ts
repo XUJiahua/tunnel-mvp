@@ -1,3 +1,4 @@
+import { navigate } from "./navigation-helpers";
 import { test, expect } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash, generateKeyPairSync, randomUUID, sign } from "node:crypto";
@@ -125,7 +126,7 @@ test.beforeAll(async () => {
       publicURL: consoleURL,
       accessURL: "http://apps.localhost:19080",
       dataDir: resolve(dir, "data"),
-      storage: process.env.TUNNEL_TEST_STORAGE || "json",
+      storage: process.env.TUNNEL_TEST_STORAGE || "sqlite",
       oidc: { issuer, clientID: "browser", sessionMinutes: 10 },
     }),
   );
@@ -166,7 +167,7 @@ test("browser OIDC binding, account disable and local recovery login", async ({
   page,
   browser,
 }) => {
-  const context = await browser.newContext();
+  const context = await browser.newContext({ locale: "zh-CN" });
   const member = await context.newPage();
   try {
     await member.goto(consoleURL);
@@ -180,7 +181,7 @@ test("browser OIDC binding, account disable and local recovery login", async ({
     await page.getByLabel("用户名", { exact: true }).fill("admin");
     await page.getByLabel("密码", { exact: true }).fill(password);
     await page.getByRole("button", { name: "登录控制台" }).click();
-    await page.getByRole("button", { name: "访问权限" }).click();
+    await navigate(page, "成员与权限");
     await page.getByRole("button", { name: "添加成员", exact: true }).click();
     await page.getByLabel("用户名", { exact: true }).fill("external");
     await page.getByLabel("登录方式").selectOption("oidc");
@@ -196,7 +197,7 @@ test("browser OIDC binding, account disable and local recovery login", async ({
       .getByRole("button", { name: "Continue as external member" })
       .click();
     await expect(member.locator(".profile")).toContainText("external");
-    await expect(member.getByRole("button", { name: "访问权限" })).toHaveCount(
+    await expect(member.getByRole("link", { name: "成员与权限" })).toHaveCount(
       0,
     );
     await expect(member.getByRole("button", { name: "修改密码" })).toHaveCount(

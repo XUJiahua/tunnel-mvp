@@ -1,3 +1,4 @@
+import { navigate } from "./navigation-helpers";
 import { test, expect } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
@@ -34,7 +35,7 @@ test.beforeAll(async () => {
       publicURL: url,
       accessURL: "http://apps.localhost:22880",
       dataDir: resolve(dir, "data"),
-      storage: process.env.TUNNEL_TEST_STORAGE || "json",
+      storage: process.env.TUNNEL_TEST_STORAGE || "sqlite",
     }),
   );
   server = start(["server", "-c", resolve(dir, "server.json")], {
@@ -104,14 +105,14 @@ test("administrator password proof, last recovery account and role revocation", 
       return (await r.json())[0]?.online;
     })
     .toBe(true);
-  await page.getByRole("button", { name: "管理员", exact: true }).click();
+  await navigate(page, "全局管理员");
   const rootRow = page
     .getByRole("row")
     .filter({ has: page.getByText("admin", { exact: true }) });
   await page.getByLabel("当前管理员密码", { exact: true }).fill(password);
   page.once("dialog", (d) => d.accept());
   await rootRow.getByRole("button", { name: "停用管理员" }).click();
-  await expect(page.locator(".form-error")).toContainText("at least one");
+  await expect(page.locator(".form-error")).toContainText("必须保留至少一个启用的本地密码管理员");
   await page.getByLabel("当前管理员密码", { exact: true }).fill(password);
   await page.getByLabel("新管理员用户名", { exact: true }).fill("second-admin");
   await page.getByLabel("新管理员初始密码", { exact: true }).fill(password);
@@ -120,12 +121,12 @@ test("administrator password proof, last recovery account and role revocation", 
     .getByRole("row")
     .filter({ has: page.getByText("second-admin", { exact: true }) });
   await expect(secondRow).toContainText("全局管理员");
-  const context = await browser.newContext(),
+  const context = await browser.newContext({ locale: "zh-CN" }),
     second = await context.newPage();
   try {
     await login(second, "second-admin");
     expect((await second.request.get(url + "/api/users")).status()).toBe(200);
-    await second.getByRole("button", { name: /^应用/ }).click();
+    await navigate(second, "应用");
     const popup = second.waitForEvent("popup");
     await second.getByRole("button", { name: "打开", exact: true }).click();
     const app = await popup;
@@ -150,7 +151,7 @@ test("administrator password proof, last recovery account and role revocation", 
       .fill("wrong-password");
     page.once("dialog", (d) => d.accept());
     await secondRow.getByRole("button", { name: "提升为管理员" }).click();
-    await expect(page.locator(".form-error")).toContainText("current password");
+    await expect(page.locator(".form-error")).toContainText("当前密码不正确");
     await page.getByLabel("当前管理员密码", { exact: true }).fill(password);
     page.once("dialog", (d) => d.accept());
     await secondRow.getByRole("button", { name: "提升为管理员" }).click();

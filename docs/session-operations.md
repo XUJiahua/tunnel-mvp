@@ -2,11 +2,11 @@
 
 ## 管理登录设备
 
-打开“登录设备”查看账号、登录方式、User-Agent、直连地址、创建/最近控制台活动/到期时间。普通成员只能看自己的设备；管理员可把“会话范围”切到“全部成员会话”。地址可能是反向代理的地址；不采信浏览器提交的 Forwarded/X-Forwarded-For。
+打开侧栏底部“我的登录设备”查看账号、登录方式、User-Agent、直连地址、创建/最近控制台活动/到期时间。该页仅显示本人设备。全局管理员另从“全局管理 → 成员会话”查看全部组织的会话，页面范围显示“全部组织”，与个人设备分开。地址可能是反向代理的地址；不采信浏览器提交的 Forwarded/X-Forwarded-For。
 
 点击“撤销会话”并确认，会立即撤销该设备控制台和应用访问并关闭其长连接。其他设备继续有效。撤销当前会话会回到登录页。成员禁用/改密/身份重新绑定仍撤销该账号的全部会话。
 
-JSON/SQLite 列表来自当前 Server 内存，重启清空；PostgreSQL 列表来自共享认证表，正常重启保留未到期会话。恢复到新库或改变认证策略要求重新登录。最近活动时间最多每分钟更新，仅反映控制台鉴权，不是完整应用访问轨迹。
+SQLite 列表来自当前 Server 内存，重启清空；PostgreSQL 列表来自共享认证表，正常重启保留未到期会话。恢复到新库或改变认证策略要求重新登录。最近活动时间最多每分钟更新，仅反映控制台鉴权，不是完整应用访问轨迹。
 
 ## 配置 Keycloak 退出通知
 
@@ -69,7 +69,7 @@ TUNNEL_TEST_STORAGE=sqlite KEYCLOAK_HOME=/tmp/tunnel-keycloak-e2e/server pnpm ex
 
 设置 JAVA_HOME 指向 Java 21。脚本使用官方 Keycloak 26.8.0；临时 realm、客户端密钥、用户密码和 H2 数据库每次独立生成，成功后清理；失败保留诊断目录。仅用 loopback 开发端口 19880–19882，不接触现有 IdP。OTP 注册后会等待下一个时间步再二次登录，以符合提供方的一次性 OTP 规则。
 
-测试覆盖真实 Discovery/JWKS、密码 + OTP、未绑定拒绝、本地应用授权、Agent HTTP/WS/SSE、IdP 管理员注销及通知撤销、RP 主动退出和 IdP SSO 会话终止。普通 `test:e2e` 未设置 KEYCLOAK_HOME 时该用例明确跳过；CI 另设 JSON/SQLite 两个真实 Keycloak 作业，不以跳过代替验收。
+测试覆盖真实 Discovery/JWKS、密码 + OTP、未绑定拒绝、本地应用授权、Agent HTTP/WS/SSE、IdP 管理员注销及通知撤销、RP 主动退出和 IdP SSO 会话终止。普通 `test:e2e` 未设置 KEYCLOAK_HOME 时该用例明确跳过；CI 另设 SQLite 两个真实 Keycloak 作业，不以跳过代替验收。
 
 CI 失败先看对应 job 的 test-results 和 Keycloak 诊断目录。不要并行运行多个 Playwright 进程共用默认 test-results；如需独立并发，给每个进程设置不同 `--output` 并避开固定端口。
 

@@ -1,4 +1,6 @@
 "use client";
+import { LanguageSwitcher, useI18n, type Message, type Translator } from "./i18n/provider";
+import { msg } from "./i18n/core";
 
 import {
   FormEvent,
@@ -10,9 +12,13 @@ import {
 } from "react";
 
 import { AgentsPanel } from "./agents";
+import { AgentOnboarding, type EnrolledAgent } from "./onboarding";
 import { MonitoringHistory } from "./history";
 import { ClusterPanel } from "./cluster";
-import { BulkApplications } from "./bulk";
+import { BulkApplications, type BulkRow } from "./bulk";
+import { useConsoleNavigation } from "./console-navigation";
+import { WorkspaceNavigation, navigationGroups, navigationScope } from "./workspace-navigation";
+import { Icon } from "./icons";
 import { OrganizationsPanel } from "./organizations";
 import { AdministratorsPanel } from "./administrators";
 import { GroupsPanel } from "./groups";
@@ -79,83 +85,9 @@ type Probe = {
 type Dialog = "site" | "service" | "user" | null;
 type Enrollment = { id: string; name: string; token: string };
 
-function Icon({ name, size = 20 }: { name: string; size?: number }) {
-  const paths: Record<string, ReactNode> = {
-    grid: (
-      <>
-        <rect x="3" y="3" width="7" height="7" rx="1.5" />
-        <rect x="14" y="3" width="7" height="7" rx="1.5" />
-        <rect x="3" y="14" width="7" height="7" rx="1.5" />
-        <rect x="14" y="14" width="7" height="7" rx="1.5" />
-      </>
-    ),
-    server: (
-      <>
-        <rect x="3" y="3" width="18" height="7" rx="2" />
-        <rect x="3" y="14" width="18" height="7" rx="2" />
-        <path d="M7 6.5h.01M7 17.5h.01M15 6.5h3M15 17.5h3" />
-      </>
-    ),
-    apps: (
-      <>
-        <rect x="3" y="4" width="18" height="16" rx="2" />
-        <path d="M3 9h18M7 6.5h.01M10 6.5h.01M8 13h8M8 16h5" />
-      </>
-    ),
-    users: (
-      <>
-        <circle cx="9" cy="8" r="3" />
-        <path d="M3 21v-3a6 6 0 0 1 12 0v3M16 5a3 3 0 0 1 0 6M21 21v-3a6 6 0 0 0-4-5" />
-      </>
-    ),
-    arrow: (
-      <>
-        <path d="M7 17 17 7M7 7h10v10" />
-      </>
-    ),
-    plus: <path d="M12 5v14M5 12h14" />,
-    refresh: (
-      <>
-        <path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-2l2 3M4 16l2 3a7 7 0 0 0 12-2" />
-      </>
-    ),
-    logout: (
-      <>
-        <path d="M9 4H4v16h5M14 8l4 4-4 4M9 12h10" />
-      </>
-    ),
-    shield: (
-      <>
-        <path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3Z" />
-        <path d="m8 12 3 3 5-6" />
-      </>
-    ),
-    link: (
-      <>
-        <path
-          d="m10 13 4-4M8 16l-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0M16 8l1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0"
-          transform="translate(0 -1)"
-        />
-      </>
-    ),
-  };
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {paths[name] || paths.apps}
-    </svg>
-  );
-}
+
 function Logo() {
+
   return (
     <div className="brand">
       <span className="brand-mark">
@@ -176,6 +108,7 @@ function Field({
   children: ReactNode;
   hint?: string;
 }) {
+
   return (
     <label className="field">
       <span>{label}</span>
@@ -193,6 +126,7 @@ function Modal({
   children: ReactNode;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     dialog.current?.showModal();
@@ -201,16 +135,18 @@ function Modal({
     <dialog ref={dialog} className="modal" onCancel={onClose}>
       <div className="modal-head">
         <h2>{title}</h2>
-        <button className="icon-button" onClick={onClose} aria-label="关闭">
+        <div className="modal-header-actions"><LanguageSwitcher />
+        <button className="icon-button" onClick={onClose} aria-label={t("关闭")}>
           ×
-        </button>
+        </button></div>
       </div>
-      {children}
+      <div className="section-stack">{children}</div>
     </dialog>
   );
 }
 
 export default function Home() {
+  const { t, formatDate, formatNumber } = useI18n();
   const [authOptions, setAuthOptions] = useState({
     oidc: false,
     issuer: "",
@@ -219,24 +155,29 @@ export default function Home() {
   const [organizations, setOrganizations] = useState<
     { id: string; name: string }[]
   >([]);
-  const [organization, setOrganization] = useState("default");
   const [inviteToken, setInviteToken] = useState("");
   const [memberAuth, setMemberAuth] = useState("local");
   const [user, setUser] = useState<User | null>(null);
   const [booting, setBooting] = useState(true);
   const [connected, setConnected] = useState(true);
-  const [tab, setTab] = useState("overview");
+  const { tab, setTab, search, setSearch, siteFilter, setSiteFilter, organization, setOrganization } = useConsoleNavigation();
+  const [bulkDrafts, setBulkDrafts] = useState<Record<string, BulkRow[]>>({});
+  const refreshGeneration = useRef(0);
+  const [navigationCollapsed, setNavigationCollapsed] = useState(false);
+
   const [sites, setSites] = useState<Site[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   const [users, setUsers] = useState<User[]>([]);
+  const [allUsers, setAllUsers] = useState<User[]>([]);
+  const [clusterEnabled, setClusterEnabled] = useState(false);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [onboarding, setOnboarding] = useState<{ open: boolean; siteID?: string; agentID?: string; addAgent?: boolean }>({ open: false });
+  const [agents, setAgents] = useState<EnrolledAgent[]>([]);
+  const [error, setError] = useState<Message>("");
+  const [notice, setNotice] = useState<Message>("");
   const [busy, setBusy] = useState(false);
-  const [search, setSearch] = useState("");
-  const [siteFilter, setSiteFilter] = useState("");
   const [probes, setProbes] = useState<Record<string, Probe>>({});
   const [diagnostic, setDiagnostic] = useState<{
     service: Service;
@@ -245,6 +186,7 @@ export default function Home() {
   const [probing, setProbing] = useState("");
   const [opening, setOpening] = useState("");
   const root = user?.role === "admin";
+  const bulkScope = `${user?.id || ""}:${root ? organization : user?.organizationID || "default"}`;
   const permitted = (p: string) => !!root || !!user?.permissions?.includes(p);
   const admin =
     !!root ||
@@ -254,11 +196,34 @@ export default function Home() {
   const sessionExpired = useCallback(() => {
     setUser(null);
     setTab("overview");
-  }, []);
+  }, [setTab]);
+
+  useEffect(() => { setBulkDrafts({}); }, [user?.id]);
+  useEffect(() => {
+    if (!user) return;
+    const permissions: Record<string, string> = {
+      agents: "sites:manage", users: "members:manage", groups: "groups:manage",
+      bulk: "applications:manage", roles: "roles:manage", audit: "audit:read",
+    };
+    if (!root && (["administrators", "organizations", "member-sessions", "cluster"].includes(tab) || permissions[tab] && !user.permissions?.includes(permissions[tab]))) setTab("overview", true);
+    if (!root && organization !== (user.organizationID || "default")) setOrganization(user.organizationID || "default", true);
+    if (root && organizations.length && !organizations.some(org => org.id === organization)) setOrganization(organizations[0].id, true);
+  }, [user, root, tab, organization, organizations, setTab, setOrganization]);
+  const hasBulkDraft = Object.values(bulkDrafts).some(rows => rows.some(row => row.name.trim() || row.url.trim()));
+  useEffect(() => {
+    if (!user || !hasBulkDraft) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [user, hasBulkDraft]);
 
   const refresh = useCallback(
     async (u: User) => {
-      const [rawSites, rawServices, rawUsers, health, orgs] = await Promise.all(
+      const generation = ++refreshGeneration.current;
+      const [rawSites, rawServices, rawUsers, health, orgs, rawAgents, cluster] = await Promise.all(
         [
           api<Site[]>("/sites"),
           api<Service[]>("/services"),
@@ -269,13 +234,17 @@ export default function Home() {
               : Promise.resolve([]),
           api<{ reports: Probe[] }>("/status"),
           api<{ id: string; name: string }[]>("/organizations"),
+          u.role === "admin" || u.permissions?.includes("sites:manage")
+            ? api<EnrolledAgent[]>("/agents") : Promise.resolve([]),
+          u.role === "admin" ? api<{ enabled: boolean }>("/cluster/status").catch(() => undefined) : Promise.resolve(undefined),
         ],
       );
+      if (generation !== refreshGeneration.current) return;
       const owned = (v: { organizationID?: string }) =>
         u.role !== "admin" || (v.organizationID || "default") === organization;
       const a = rawSites.filter(owned),
         b = rawServices.filter(owned),
-        c = rawUsers.filter((v) => v.role === "admin" || owned(v));
+        c = rawUsers.filter((v) => v.role !== "admin" && owned(v));
       setOrganizations(orgs);
       setProbes((previous) => {
         const next: Record<string, Probe> = {};
@@ -298,8 +267,11 @@ export default function Home() {
         return next;
       });
       setSites(a);
+      setAgents(rawAgents.filter((agent) => a.some((site) => site.id === agent.siteID)));
       setServices(b);
       setUsers(c);
+      setAllUsers(rawUsers);
+      if (cluster) setClusterEnabled(cluster.enabled);
       setConnected(true);
     },
     [organization],
@@ -319,6 +291,7 @@ export default function Home() {
     return () => window.removeEventListener("hashchange", read);
   }, []);
   useEffect(() => {
+    let active = true;
     api<typeof authOptions>("/auth/options")
       .then(setAuthOptions)
       .catch(() => {});
@@ -330,11 +303,13 @@ export default function Home() {
     }
     api<User>("/me")
       .then(async (u) => {
+        if (!active) return;
         setUser(u);
         await refresh(u);
       })
       .catch(() => {})
-      .finally(() => setBooting(false));
+      .finally(() => { if (active) setBooting(false); });
+    return () => { active = false; refreshGeneration.current++; };
   }, [refresh]);
   useEffect(() => {
     if (!user) return;
@@ -368,15 +343,21 @@ export default function Home() {
     }
   }
   async function logout() {
+    if (hasBulkDraft && !window.confirm(t("还有未提交的批量应用，退出登录会丢失这些输入。确定退出？"))) return;
     try {
       await api("/logout", "POST");
       setUser(null);
       setTab("overview");
+      setSearch("");
       setSiteFilter("");
       setSites([]);
       setServices([]);
       setUsers([]);
+      setAllUsers([]);
+      setClusterEnabled(false);
       setEnrollment(null);
+      setOnboarding({ open: false });
+      setAgents([]);
       setEditor(null);
       setProbes({});
       setError("");
@@ -420,7 +401,7 @@ export default function Home() {
   async function remove(kind: string, id: string, name: string) {
     if (
       !window.confirm(
-        `确定删除「${name}」？${kind === "sites" ? "关联应用也将删除，Agent 将断开连接。" : ""}`,
+        t("确定删除「{value1}」？{value2}", { value1: name, value2: kind === "sites" ? t("关联应用也将删除，Agent 将断开连接。") : "" }),
       )
     )
       return;
@@ -434,7 +415,7 @@ export default function Home() {
   }
   async function rotate(site: Site) {
     if (
-      !window.confirm("轮换后现有 Agent 将断开，请使用新令牌重新启动。继续？")
+      !window.confirm(t("轮换后现有 Agent 将断开，请使用新令牌重新启动。继续？"))
     )
       return;
     try {
@@ -480,7 +461,7 @@ export default function Home() {
       else {
         setDiagnostic(null);
         setNotice(
-          `HTTP 可达 · HTTP ${res.status}${res.healthy === false ? "，请检查业务状态" : ""}`,
+          msg("HTTP 可达 · HTTP {value1}{value2}", { value1: res.status, value2: res.healthy === false ? msg("，请检查业务状态") : "" }),
         );
       }
     } catch (e) {
@@ -509,25 +490,28 @@ export default function Home() {
         .includes(search.toLowerCase()),
   );
   const titles: Record<string, [string, string]> = {
-    overview: ["让每个内网，触手可及。", "一个入口，连接分散的站点与应用。"],
-    sites: ["站点", "连接你的数据面，建立安全的出站隧道。"],
-    services: ["应用", "从这里进入已授权的内网服务。"],
-    users: ["访问权限", "为成员分配整站或单独应用访问权限。"],
-    agents: ["Agent 实例", "独立凭据、连接归属与故障切换。"],
-    history: ["监控历史", "业务健康与响应延迟，按应用授权可见。"],
-    bulk: ["批量应用", "批量创建、迁移或删除同组织应用。"],
-    organizations: ["组织与角色", "设置组织边界、管理能力和角色成员。"],
-    administrators: ["管理员", "管理全局管理员，敏感变更需要再次验证密码。"],
-    groups: ["用户组与邀请", "管理共享授权，并邀请成员自行设置密码。"],
-    sessions: ["登录设备", "查看活跃会话，并撤销指定设备的访问。"],
-    audit: ["审计日志", "查询访问、权限变更与健康状态变化。"],
+    overview: [t("让每个内网，触手可及。"), t("一个入口，连接分散的站点与应用。")],
+    sites: [t("站点"), t("连接你的数据面，建立安全的出站隧道。")],
+    services: [t("应用"), t("从这里进入已授权的内网服务。")],
+    users: [t("成员与权限"), t("为成员分配整站或单独应用访问权限。")],
+    agents: [t("Agent 实例"), t("独立凭据、连接归属与故障切换。")],
+    history: [t("监控历史"), t("业务健康与响应延迟，按应用授权可见。")],
+    bulk: [t("批量应用"), t("批量创建、迁移或删除同组织应用。")],
+    organizations: [t("组织管理"), t("创建和管理全部组织的边界。")],
+    roles: [t("角色与权限"), t("管理当前组织的角色能力与成员分配。")],
+    "member-sessions": [t("成员会话"), t("查看全部组织的活跃会话，并撤销指定设备的访问。")],
+    cluster: [t("集群节点"), t("查看控制面节点与共享观测状态。")],
+    administrators: [t("全局管理员"), t("管理全局管理员，敏感变更需要再次验证密码。")],
+    groups: [t("用户组与邀请"), t("管理共享授权，并邀请成员自行设置密码。")],
+    sessions: [t("我的登录设备"), t("查看活跃会话，并撤销指定设备的访问。")],
+    audit: [t("审计日志"), t("查询访问、权限变更与健康状态变化。")],
   };
 
   if (booting)
     return (
       <div className="loading">
         <Logo />
-        <p>正在连接控制面…</p>
+        <p>{t("正在连接控制面…")}</p>
       </div>
     );
   if (inviteToken)
@@ -549,71 +533,61 @@ export default function Home() {
         <section className="login-story">
           <Logo />
           <div>
-            <span className="eyebrow light">MULTI-SITE ACCESS GATEWAY</span>
-            <h1>
-              内网之间，
-              <br />
-              不再有距离。
-            </h1>
-            <p>
-              一个控制面，连接每一个站点。
-              <br />
-              让访问安全、直接、井然有序。
-            </p>
+            <span className="eyebrow light">{t("MULTI-SITE ACCESS GATEWAY")}</span>
+            <h1>{t("内网之间，")}<br />{t("不再有距离。")}</h1>
+            <p>{t("一个控制面，连接每一个站点。")}<br />{t("让访问安全、直接、井然有序。")}</p>
             <div className="network-art">
-              <span>控制面</span>
+              <span>{t("控制面")}</span>
               <i />
               <div>
-                <b>站点 A</b>
-                <b>站点 B</b>
-                <b>站点 N</b>
+                <b>{t("站点 A")}</b>
+                <b>{t("站点 B")}</b>
+                <b>{t("站点 N")}</b>
               </div>
             </div>
           </div>
-          <small>OUTBOUND ONLY · ENCRYPTED TUNNELS</small>
+          <small>{t("OUTBOUND ONLY · ENCRYPTED TUNNELS")}</small>
         </section>
         <section className="login-form">
+          <div className="login-tools"><LanguageSwitcher /></div>
           <div>
-            <span className="eyebrow">WELCOME BACK</span>
-            <h2>登录控制台</h2>
-            <p className="muted">从这里，进入你的内网工作空间。</p>
-            <form onSubmit={login}>
-              <Field label="用户名">
+            <span className="eyebrow">{t("WELCOME BACK")}</span>
+            <h2>{t("登录控制台")}</h2>
+            <p className="muted">{t("从这里，进入你的内网工作空间。")}</p>
+            <form className="form-stack" onSubmit={login}>
+              <Field label={t("用户名")}>
                 <input
                   name="username"
                   autoComplete="username"
                   required
                   autoFocus
-                  placeholder="输入用户名"
+                  placeholder={t("输入用户名")}
                 />
               </Field>
-              <Field label="密码">
+              <Field label={t("密码")}>
                 <input
                   name="password"
                   type="password"
                   autoComplete="current-password"
                   required
-                  placeholder="输入密码"
+                  placeholder={t("输入密码")}
                 />
               </Field>
               {error && (
                 <p role="alert" className="form-error">
-                  {error}
+                  {t(error)}
                 </p>
               )}
-              <button className="primary full" disabled={busy}>
-                {busy ? "正在验证…" : "登录控制台"}
+              <div className="form-actions"><button className="primary full" disabled={busy}>
+                {busy ? t("正在验证…") : t("登录控制台")}
                 <Icon name="arrow" size={17} />
-              </button>
+              </button></div>
             </form>
             {authOptions.oidc && (
-              <a className="secondary full oidc-login" href="/auth/oidc/start">
-                使用统一身份登录
-              </a>
+              <a className="secondary full oidc-login" href="/auth/oidc/start">{t("使用统一身份登录")}</a>
             )}
             <p className="login-foot">
-              <Icon name="shield" size={16} /> 仅可访问管理员授权的站点与应用
-            </p>
+              <Icon name="shield" size={16} />{t(" 仅可访问管理员授权的站点与应用")}</p>
           </div>
         </section>
       </main>
@@ -629,9 +603,11 @@ export default function Home() {
     ) && (
       <button
         className="primary"
+        data-onboarding-launch={type === "site" ? true : undefined}
         onClick={() => {
           setError("");
-          setDialog(type);
+          if (type === "site") setOnboarding({ open: true });
+          else setDialog(type);
         }}
       >
         <Icon name="plus" size={17} />
@@ -648,19 +624,24 @@ export default function Home() {
             </span>
             <span className={`status ${site.online ? "online" : ""}`}>
               <i />
-              {site.online ? "已连接" : "离线"}
+              {site.online ? t("已连接") : t("离线")}
             </span>
           </div>
           <h3>{site.name}</h3>
           <code className="site-id">{site.id}</code>
           <div className="card-divider" />
           <div className="site-details">
-            <span>
-              {services.filter((s) => s.siteID === site.id).length} 个应用
-            </span>
-            <small>出站连接</small>
+            <span>{t("{value1} 个应用", { value1: services.filter((s) => s.siteID === site.id).length })}</span>
+            <small>{t("出站连接")}</small>
           </div>
           <div className="card-actions">
+            {permitted("sites:manage") && agents.some((a) => a.siteID === site.id && a.enrollment) && <button className="text-button" onClick={() => {
+              const records = agents.filter((a) => a.siteID === site.id && a.enrollment);
+              if (records.length === 1) setOnboarding({ open: true, siteID: site.id, agentID: records[0].id });
+              else { setTab("agents"); setSearch(""); setSiteFilter(site.id); }
+            }}>
+              {agents.some((a) => a.siteID === site.id && a.enrollment && !a.enrollment.completed) ? t("继续接入 →") : t("部署说明 / 修改名称")}
+            </button>}
             <button
               className="text-button"
               onClick={() => {
@@ -668,26 +649,18 @@ export default function Home() {
                 setSiteFilter(site.id);
                 setTab("services");
               }}
-            >
-              查看应用 →
-            </button>
+            >{t("查看应用 →")}</button>
             {permitted("sites:manage") && (
               <div>
                 <button
                   className="subtle"
                   onClick={() => setEditor({ kind: "site", site })}
-                >
-                  编辑
-                </button>
-                <button className="subtle" onClick={() => rotate(site)}>
-                  令牌
-                </button>
+                >{t("编辑")}</button>
+                {!site.legacyDisabled && <button className="subtle" onClick={() => rotate(site)}>{t("站点令牌")}</button>}
                 <button
                   className="subtle danger"
                   onClick={() => remove("sites", site.id, site.name)}
-                >
-                  删除
-                </button>
+                >{t("删除")}</button>
               </div>
             )}
           </div>
@@ -700,11 +673,11 @@ export default function Home() {
       <table>
         <thead>
           <tr>
-            <th>应用名称</th>
-            <th>所属站点</th>
-            <th>内网地址</th>
-            <th>数据通路</th>
-            <th className="right">操作</th>
+            <th>{t("应用名称")}</th>
+            <th>{t("所属站点")}</th>
+            <th>{t("内网地址")}</th>
+            <th>{t("数据通路")}</th>
+            <th className="right">{t("操作")}</th>
           </tr>
         </thead>
         <tbody>
@@ -723,7 +696,7 @@ export default function Home() {
                 </td>
                 <td>
                   <span className={`dot ${site?.online ? "green" : ""}`} />
-                  {site?.name || "未知站点"}
+                  {site?.name || t("未知站点")}
                 </td>
                 <td>
                   <code>{service.url}</code>
@@ -735,25 +708,23 @@ export default function Home() {
                     disabled={probing === service.id}
                     title={
                       p?.checkedAt
-                        ? `探测于 ${new Date(p.checkedAt).toLocaleString()} · ${p.healthy ? "HEAD 返回 2xx/3xx" : p.reachable ? "HTTP 可达，请检查业务状态" : p.message}`
+                        ? t("探测于 {value1} · {value2}", { value1: formatDate(p.checkedAt), value2: p.healthy ? t("HEAD 返回 2xx/3xx") : p.reachable ? t("HTTP 可达，请检查业务状态") : p.message })
                         : p?.message
                     }
                   >
                     {probing === service.id
-                      ? "探测中…"
+                      ? t("探测中…")
                       : p
                         ? p.reachable
                           ? `HTTP ${p.status} · ${p.latencyMs}ms`
-                          : `${diagnosisLabel(p.code)} · 重试`
-                        : "检测连接"}
+                          : t("{value1} · 重试", { value1: diagnosisLabel(p.code, t) })
+                        : t("检测连接")}
                   </button>
                   {p && !p.reachable && (
                     <button
                       className="diagnostic-link"
                       onClick={() => setDiagnostic({ service, result: p })}
-                    >
-                      诊断详情
-                    </button>
+                    >{t("诊断详情")}</button>
                   )}
                 </td>
                 <td className="right">
@@ -767,16 +738,14 @@ export default function Home() {
                       }
                       onClick={() => launch(service)}
                     >
-                      {opening === service.id ? "打开中…" : "打开"}
+                      {opening === service.id ? t("打开中…") : t("打开")}
                       <Icon name="arrow" size={15} />
                     </button>
                     {permitted("applications:manage") && (
                       <button
                         className="subtle"
                         onClick={() => setEditor({ kind: "service", service })}
-                      >
-                        编辑
-                      </button>
+                      >{t("编辑")}</button>
                     )}
                     {permitted("applications:manage") && (
                       <button
@@ -784,9 +753,7 @@ export default function Home() {
                         onClick={() =>
                           remove("services", service.id, service.name)
                         }
-                      >
-                        删除
-                      </button>
+                      >{t("删除")}</button>
                     )}
                   </div>
                 </td>
@@ -798,153 +765,50 @@ export default function Home() {
     </div>
   );
 
+  const navGroups = navigationGroups(user, clusterEnabled);
+  const scope = navigationScope(tab, !!root);
+  const organizationName = organizations.find(org => org.id === organization)?.name || organization;
+  const scopeName = scope === "personal" ? t("个人账户") : scope === "global" ? t("全部组织") : organizationName;
+  const activeGroup = navGroups.find(group => group.items.some(item => item.id === (tab === "bulk" ? "services" : tab)));
+  function navigate(view: string) {
+    setTab(view);
+    setSearch("");
+    setSiteFilter("");
+  }
+  const accountActions = <>
+    {user.passwordLogin && <button type="button" onClick={() => { setError(""); setEditor({ kind: "password" }); }}>{t("修改密码")}</button>}
+    {user.sessionMethod === "oidc" && authOptions.oidcLogout && <button type="button" onClick={async () => {
+      if (hasBulkDraft && !window.confirm(t("还有未提交的批量应用，退出登录会丢失这些输入。确定退出？"))) return;
+      try { const result = await api<{ url: string }>("/logout/identity", "POST"); window.location.assign(result.url); }
+      catch (e) { setError((e as Error).message); }
+    }}>{t("退出统一身份")}</button>}
+    <button type="button" onClick={() => void logout()}>{t("退出登录")}</button>
+  </>;
   return (
-    <div className="shell">
-      <aside className="sidebar">
-        <Logo />
-        <div className="workspace">
-          <span className="workspace-avatar">T</span>
-          <div>
-            <strong>我的工作空间</strong>
-            <small>自托管控制面</small>
-          </div>
-          <span className="version">MVP</span>
-        </div>
-        {root && (
-          <label className="field">
-            <span>组织范围</span>
-            <select
-              aria-label="组织范围"
-              value={organization}
-              onChange={(e) => {
-                setOrganization(e.target.value);
-                setSiteFilter("");
-                setEditor(null);
-                setDialog(null);
-                setProbes({});
-              }}
-            >
-              {organizations.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <span className="nav-label">工作空间</span>
-        <nav>
-          {[
-            ["overview", "grid", "概览"],
-            ["sites", "server", "站点"],
-            ["services", "apps", "应用"],
-            ["sessions", "shield", "登录设备"],
-            ["history", "grid", "监控历史"],
-            ...(permitted("sites:manage")
-              ? [["agents", "server", "Agent 实例"]]
-              : []),
-            ...(permitted("members:manage")
-              ? [["users", "users", "访问权限"]]
-              : []),
-            ...(permitted("groups:manage")
-              ? [["groups", "users", "用户组与邀请"]]
-              : []),
-            ...(permitted("applications:manage")
-              ? [["bulk", "apps", "批量应用"]]
-              : []),
-            ...(permitted("roles:manage")
-              ? [["organizations", "grid", "组织与角色"]]
-              : []),
-            ...(root ? [["administrators", "shield", "管理员"]] : []),
-            ...(permitted("audit:read")
-              ? [["audit", "shield", "审计日志"]]
-              : []),
-          ].map(([key, icon, label]) => (
-            <button
-              key={key}
-              className={tab === key ? "active" : ""}
-              onClick={() => {
-                setTab(key);
-                setSearch("");
-                setSiteFilter("");
-              }}
-            >
-              <Icon name={icon} />
-              {label}
-              {key === "sites" && <span>{sites.length}</span>}
-              {key === "services" && <span>{services.length}</span>}
-            </button>
-          ))}
-        </nav>
-        <div className="sidebar-note">
-          <Icon name="shield" />
-          <strong>连接，由内向外</strong>
-          <p>
-            Agent 主动建立隧道
-            <br />
-            内网无需开放入站端口
-          </p>
-        </div>
-        <div className="profile">
-          <span className="avatar">
-            {user.username.slice(0, 1).toUpperCase()}
-          </span>
-          <div>
-            <strong>{user.username}</strong>
-            <small>{admin ? "管理员" : "站点成员"}</small>
-          </div>
-          <button
-            className="icon-button"
-            aria-label="退出登录"
-            onClick={logout}
-          >
-            <Icon name="logout" size={19} />
-          </button>
-        </div>
-      </aside>
+    <div className={`shell${navigationCollapsed ? " navigation-collapsed" : ""}`}>
+      <WorkspaceNavigation key={user.id} user={user} tab={tab} groups={navGroups} scopeName={scopeName}
+        scope={scope} organization={organization} organizations={organizations} collapsed={navigationCollapsed}
+        onCollapsed={setNavigationCollapsed} onNavigate={navigate} logo={<Logo />} accountActions={accountActions}
+        counts={{ sites: sites.length, services: services.length }}
+        onOrganization={(value) => {
+          setOrganization(value); setSearch(""); setSiteFilter(""); setEditor(null); setDialog(null);
+          setOnboarding({ open: false }); setProbes({});
+        }} />
       <div className="main">
         <header className="topbar">
-          <div>
-            <span className="breadcrumb">工作空间</span>
-            <span className="slash">/</span>
-            <span>{tab === "overview" ? "概览" : titles[tab][0]}</span>
+          <div className="console-breadcrumb" aria-label={t("当前位置")}>
+            <span className="breadcrumb">{scopeName}</span><span className="slash">/</span>
+            {activeGroup && <><span className="breadcrumb-group">{t(activeGroup.label)}</span><span className="slash breadcrumb-group">/</span></>}
+            <span>{tab === "overview" ? t("概览") : titles[tab][0]}</span>
           </div>
           <div className="topbar-status">
-            {user.sessionMethod === "oidc" && authOptions.oidcLogout && (
-              <button
-                className="subtle"
-                onClick={async () => {
-                  try {
-                    const result = await api<{ url: string }>(
-                      "/logout/identity",
-                      "POST",
-                    );
-                    window.location.assign(result.url);
-                  } catch (e) {
-                    setError((e as Error).message);
-                  }
-                }}
-              >
-                退出统一身份
-              </button>
-            )}
-            {user.passwordLogin && (
-              <button
-                className="subtle"
-                onClick={() => {
-                  setError("");
-                  setEditor({ kind: "password" });
-                }}
-              >
-                修改密码
-              </button>
-            )}
-            <span className={`dot ${connected ? "green" : ""}`} />
-            {connected ? "控制面已连接" : "控制面连接中断"}
+            <LanguageSwitcher />
+            <span className="connection-status" role="status"><span className={`dot ${connected ? "green" : ""}`} />
+            {connected ? t("控制面已连接") : t("控制面连接中断")}</span>
             <button
               className="icon-button"
-              title="刷新数据"
-              aria-label="刷新数据"
+              title={t("刷新数据")}
+              aria-label={t("刷新数据")}
               onClick={() =>
                 refresh(user).catch((e) => {
                   if (e instanceof APIError && e.status === 401) setUser(null);
@@ -961,115 +825,109 @@ export default function Home() {
             <div>
               <span className="eyebrow">
                 {tab === "overview"
-                  ? "YOUR NETWORK, CONNECTED"
-                  : "WORKSPACE / " + tab.toUpperCase()}
+                  ? t("YOUR NETWORK, CONNECTED")
+                  : scopeName + " / " + titles[tab][0]}
               </span>
-              <h1>{titles[tab][0]}</h1>
+              <h1 tabIndex={-1}>{titles[tab][0]}</h1>
               <p>{titles[tab][1]}</p>
             </div>
             {tab === "sites"
-              ? addButton("site", "接入站点")
+              ? addButton("site", t("接入应用"))
               : tab === "services"
-                ? addButton("service", "添加应用")
+                ? <div className="button-group">{permitted("applications:manage") && <a className="secondary" href={`?view=bulk&org=${encodeURIComponent(organization)}`} onClick={(event) => { if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return; event.preventDefault(); navigate("bulk"); }}>{t("批量操作")}</a>}{addButton("service", t("添加应用"))}</div>
                 : tab === "users"
-                  ? addButton("user", "添加成员")
+                  ? addButton("user", t("添加成员"))
                   : tab === "overview"
-                    ? addButton("site", "接入新站点")
+                    ? addButton("site", t("接入应用"))
                     : null}
           </div>
           {error && (
             <div className="error-banner" role="alert">
-              <span>{error}</span>
-              <button onClick={() => setError("")} aria-label="关闭错误">
+              <span>{t(error)}</span>
+              <button onClick={() => setError("")} aria-label={t("关闭错误")}>
                 ×
               </button>
             </div>
           )}
           {notice && (
             <div className="toast" role="status">
-              ✓ {notice}
+              ✓ {t(notice)}
             </div>
           )}
           {tab === "overview" && (
             <>
               <div className="stats">
                 <div>
-                  <span>已接入站点</span>
+                  <span>{t("已接入站点")}</span>
                   <strong>{sites.length.toString().padStart(2, "0")}</strong>
-                  <small>分散部署，统一访问</small>
+                  <small>{t("分散部署，统一访问")}</small>
                   <Icon name="server" size={23} />
                 </div>
                 <div>
-                  <span>在线站点</span>
+                  <span>{t("在线站点")}</span>
                   <strong>
                     {online.toString().padStart(2, "0")}
                     <em className="live-indicator" />
                   </strong>
                   <small>
                     {sites.length
-                      ? `${sites.length - online} 个站点当前离线`
-                      : "等待第一个 Agent 连接"}
+                      ? t("{value1} 个站点当前离线", { value1: sites.length - online })
+                      : t("等待第一个 Agent 连接")}
                   </small>
                   <Icon name="link" size={23} />
                 </div>
                 <div>
-                  <span>可访问应用</span>
+                  <span>{t("可访问应用")}</span>
                   <strong>{services.length.toString().padStart(2, "0")}</strong>
-                  <small>独立域名，隔离登录状态</small>
+                  <small>{t("独立域名，隔离登录状态")}</small>
                   <Icon name="apps" size={23} />
                 </div>
               </div>
               <div className="section-heading">
                 <div>
-                  <h2>
-                    你的站点 <span>{sites.length}</span>
+                  <h2>{t("你的站点 ")}<span>{formatNumber(sites.length)}</span>
                   </h2>
-                  <p>每一条连接，通向一个工作现场。</p>
+                  <p>{t("每一条连接，通向一个工作现场。")}</p>
                 </div>
-                <button className="text-button" onClick={() => setTab("sites")}>
-                  全部站点 →
-                </button>
+                <button className="text-button" onClick={() => setTab("sites")}>{t("全部站点 →")}</button>
               </div>
               {sites.length ? (
                 siteCards(sites.slice(0, 3))
               ) : (
                 <Empty
                   icon="server"
-                  title="从接入第一个站点开始"
+                  title={t("从连接第一个内网应用开始")}
                   text={
                     admin
-                      ? "创建站点、部署 Agent，再添加内网应用。"
-                      : "请联系管理员为你分配站点权限。"
+                      ? t("填写应用地址，部署 Agent，然后验证访问。")
+                      : t("请联系管理员为你分配站点权限。")
                   }
-                  action={addButton("site", "接入站点")}
+                  action={addButton("site", t("开始接入"))}
                 />
               )}
               <div className="section-heading">
                 <div>
-                  <h2>应用快捷入口</h2>
-                  <p>只需一次点击，即可进入内网服务。</p>
+                  <h2>{t("应用快捷入口")}</h2>
+                  <p>{t("只需一次点击，即可进入内网服务。")}</p>
                 </div>
-                {addButton("service", "添加应用")}
+                {addButton("service", t("添加应用"))}
               </div>
               {services.length ? (
                 appTable(services.slice(0, 5))
               ) : (
                 <Empty
                   icon="apps"
-                  title="这里将是你的应用入口"
-                  text="站点接入后，添加数据面平台或内网可达的其他 Web 服务。"
+                  title={t("这里将是你的应用入口")}
+                  text={t("站点接入后，添加数据面平台或内网可达的其他 Web 服务。")}
                 />
               )}
               <div className="info-strip">
                 <Icon name="shield" />
                 <div>
-                  <strong>隧道在线，还需要验证应用可达</strong>
-                  <p>
-                    使用“检测连接”从 Agent 所在内网实际探测 HTTP 服务，检查
-                    ACL、DNS 与 TLS。
-                  </p>
+                  <strong>{t("隧道在线，还需要验证应用可达")}</strong>
+                  <p>{t("使用“检测连接”从 Agent 所在内网实际探测 HTTP 服务，检查 ACL、DNS 与 TLS。")}</p>
                 </div>
-                <span>端到端探测</span>
+                <span>{t("端到端探测")}</span>
               </div>
             </>
           )}
@@ -1078,22 +936,19 @@ export default function Home() {
               <div className="filterbar">
                 <span>
                   {tab === "sites"
-                    ? `${sites.length} 个站点 · ${online} 个在线`
-                    : `${selectedServices.length} 个应用`}
+                    ? t("{value1} 个站点 · {value2} 个在线", { value1: sites.length, value2: online })
+                    : t("{value1} 个应用", { value1: selectedServices.length })}
                   {tab === "services" && siteFilter && (
                     <button
                       className="subtle"
                       onClick={() => setSiteFilter("")}
-                    >
-                      · {sites.find((s) => s.id === siteFilter)?.name} ×
-                      清除筛选
-                    </button>
+                    >{t("· {value1} × 清除筛选", { value1: sites.find((s) => s.id === siteFilter)?.name })}</button>
                   )}
                 </span>
                 <input
-                  aria-label="搜索"
+                  aria-label={t("搜索")}
                   placeholder={
-                    tab === "sites" ? "搜索站点…" : "搜索应用、站点或地址…"
+                    tab === "sites" ? t("搜索站点…") : t("搜索应用、站点或地址…")
                   }
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
@@ -1105,8 +960,8 @@ export default function Home() {
                 ) : (
                   <Empty
                     icon="server"
-                    title="没有找到站点"
-                    text="接入新的站点或调整搜索条件。"
+                    title={t("没有找到站点")}
+                    text={t("接入新的站点或调整搜索条件。")}
                   />
                 )
               ) : selectedServices.length ? (
@@ -1114,41 +969,51 @@ export default function Home() {
               ) : (
                 <Empty
                   icon="apps"
-                  title="没有找到应用"
-                  text="添加内网 HTTP / HTTPS 服务，或调整搜索条件。"
+                  title={t("没有找到应用")}
+                  text={t("添加内网 HTTP / HTTPS 服务，或调整搜索条件。")}
                 />
               )}
             </>
           )}
+          {tab === "bulk" && <a className="back-to-applications" href={`?view=services&org=${encodeURIComponent(organization)}`} onClick={(event) => { if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return; event.preventDefault(); navigate("services"); }}>{t("返回应用")}</a>}
           {tab === "bulk" && permitted("applications:manage") && (
             <BulkApplications
               key={root ? organization : user.organizationID || "default"}
               sites={sites}
               services={services}
               onChanged={() => refresh(user)}
+              rows={bulkDrafts[bulkScope] || [{ name: "", url: "", siteID: sites[0]?.id || "" }]}
+              setRows={rows => setBulkDrafts(previous => ({ ...previous, [bulkScope]: rows }))}
             />
           )}
           {tab === "agents" && permitted("sites:manage") && (
             <AgentsPanel
-              key={organization}
+              key={`${organization}:${siteFilter}`}
               sites={sites}
+              initialSiteID={siteFilter}
+              onSiteChange={setSiteFilter}
+              onCreateSite={() => setOnboarding({ open: true })}
+              onAdd={(siteID) => setOnboarding({ open: true, siteID, addAgent: true })}
+              onResume={(siteID, agentID) => setOnboarding({ open: true, siteID, agentID })}
               reload={() => refresh(user)}
             />
           )}
           {tab === "history" && (
-            <>
-            {root && <ClusterPanel />}
+            <div className="panel-stack">
+
             <MonitoringHistory
               services={services.filter(
                 (s) =>
                   s.accessible !== false || permitted("applications:manage"),
               )}
             />
-            </>
+            </div>
           )}
           {tab === "sessions" && (
-            <SessionsPanel admin={!!root} onExpired={sessionExpired} />
+            <SessionsPanel scope="mine" onExpired={sessionExpired} />
           )}
+          {tab === "member-sessions" && root && <SessionsPanel scope="all" onExpired={sessionExpired} />}
+          {tab === "cluster" && root && <ClusterPanel />}
           {tab === "groups" && permitted("groups:manage") && (
             <GroupsPanel
               key={root ? organization : user.organizationID || "default"}
@@ -1162,14 +1027,14 @@ export default function Home() {
           )}
           {tab === "administrators" && root && (
             <AdministratorsPanel
-              members={users}
+              members={allUsers}
               onChanged={() => user && refresh(user)}
               onExpired={sessionExpired}
             />
           )}
           {tab === "audit" && permitted("audit:read") && <AuditPanel />}
-          {tab === "organizations" && permitted("roles:manage") && (
-            <OrganizationsPanel
+          {((tab === "organizations" && root) || (tab === "roles" && permitted("roles:manage"))) && (
+            <OrganizationsPanel key={`${tab}:${organization}`} mode={tab === "organizations" ? "organizations" : "roles"}
               globalAdmin={root}
               organizationID={
                 root ? organization : user.organizationID || "default"
@@ -1178,22 +1043,19 @@ export default function Home() {
             />
           )}
           {tab === "users" && permitted("members:manage") && (
-            <>
+            <div className="section-stack">
               <div className="permission-note">
                 <Icon name="shield" />
-                <p>
-                  全局管理员可管理全部组织；组织角色只在所属组织内生效。成员可通过整站授权或单独应用授权访问；Agent
-                  仍会独立检查目标白名单。
-                </p>
+                <p>{t("全局管理员可管理全部组织；组织角色只在所属组织内生效。成员可通过整站授权或单独应用授权访问；Agent 仍会独立检查目标白名单。")}</p>
               </div>
               <div className="table-wrap">
                 <table>
                   <thead>
                     <tr>
-                      <th>成员</th>
-                      <th>角色</th>
-                      <th>站点 / 应用权限</th>
-                      <th className="right">操作</th>
+                      <th>{t("成员")}</th>
+                      <th>{t("角色")}</th>
+                      <th>{t("站点 / 应用权限")}</th>
+                      <th className="right">{t("操作")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1202,40 +1064,37 @@ export default function Home() {
                         <td>
                           <strong>{u.username}</strong>
                           <div className="muted small">
-                            {u.disabled ? "已禁用" : "正常"} ·{" "}
+                            {u.disabled ? t("已禁用") : t("正常")} ·{" "}
                             {u.identity
                               ? u.passwordLogin
-                                ? "密码 + OIDC"
+                                ? t("密码 + OIDC")
                                 : "OIDC"
-                              : "本地密码"}
+                              : t("本地密码")}
                           </div>
                         </td>
                         <td>
                           <span className="role-badge">
-                            {u.role === "admin" ? "管理员" : "成员"}
+                            {u.role === "admin" ? t("管理员") : t("成员")}
                           </span>
                         </td>
                         <td>
                           {u.role === "admin"
-                            ? "全部站点"
+                            ? t("全部站点")
                             : (u.siteIDs || [])
                                 .map(
                                   (id) =>
                                     sites.find((s) => s.id === id)?.name ||
-                                    "已删除站点",
+                                    t("已删除站点"),
                                 )
-                                .join("、") || "无整站授权"}
+                                .join(t("、")) || t("无整站授权")}
                           {u.role !== "admin" && !!u.serviceIDs?.length && (
-                            <div className="muted small">
-                              应用：
-                              {u.serviceIDs
+                            <div className="muted small">{t("应用：{value1}", { value1: u.serviceIDs
                                 .map(
                                   (id) =>
                                     services.find((s) => s.id === id)?.name ||
-                                    "已删除应用",
+                                    t("已删除应用"),
                                 )
-                                .join("、")}
-                            </div>
+                                .join(t("、")) })}</div>
                           )}
                         </td>
                         <td className="right">
@@ -1246,18 +1105,14 @@ export default function Home() {
                                 onClick={() =>
                                   setEditor({ kind: "grants", user: u })
                                 }
-                              >
-                                编辑权限
-                              </button>
+                              >{t("编辑权限")}</button>
                               {u.passwordLogin && (
                                 <button
                                   className="subtle"
                                   onClick={() =>
                                     setEditor({ kind: "reset", user: u })
                                   }
-                                >
-                                  重置密码
-                                </button>
+                                >{t("重置密码")}</button>
                               )}
                               {(authOptions.oidc || u.identity) && (
                                 <button
@@ -1265,9 +1120,7 @@ export default function Home() {
                                   onClick={() =>
                                     setEditor({ kind: "identity", user: u })
                                   }
-                                >
-                                  身份绑定
-                                </button>
+                                >{t("身份绑定")}</button>
                               )}
                               <button
                                 className="subtle"
@@ -1275,7 +1128,7 @@ export default function Home() {
                                   if (
                                     !u.disabled &&
                                     !window.confirm(
-                                      `禁用「${u.username}」将立即撤销全部登录和应用连接。继续？`,
+                                      t("禁用「{value1}」将立即撤销全部登录和应用连接。继续？", { value1: u.username }),
                                     )
                                   )
                                     return;
@@ -1296,7 +1149,7 @@ export default function Home() {
                                   }
                                 }}
                               >
-                                {u.disabled ? "启用账号" : "禁用账号"}
+                                {u.disabled ? t("启用账号") : t("禁用账号")}
                               </button>
                             </>
                           )}
@@ -1304,9 +1157,7 @@ export default function Home() {
                             <button
                               className="subtle danger"
                               onClick={() => remove("users", u.id, u.username)}
-                            >
-                              移除成员
-                            </button>
+                            >{t("移除成员")}</button>
                           )}
                         </td>
                       </tr>
@@ -1314,13 +1165,13 @@ export default function Home() {
                   </tbody>
                 </table>
               </div>
-            </>
+            </div>
           )}
           <footer className="footer">
             <span>
-              tunnel. <span>多站点访问网关</span>
+              tunnel. <span>{t("多站点访问网关")}</span>
             </span>
-            <span>私有网络 · 统一访问</span>
+            <span>{t("私有网络 · 统一访问")}</span>
           </footer>
         </main>
       </div>
@@ -1339,7 +1190,13 @@ export default function Home() {
               !("user" in editor) ||
               (v.organizationID || "") === (editor.user.organizationID || ""),
           )}
-          onClose={() => setEditor(null)}
+          onClose={() => {
+            setEditor(null);
+            if (editor.kind === "password") requestAnimationFrame(() => {
+              const trigger = document.querySelector<HTMLButtonElement>(".mobile-navigation-bar button, .profile-trigger");
+              trigger?.focus();
+            });
+          }}
           onSaved={async (reauth) => {
             setEditor(null);
             if (reauth) {
@@ -1356,59 +1213,58 @@ export default function Home() {
       )}
       {diagnostic && (
         <Modal
-          title={`连接诊断 · ${diagnostic.service.name}`}
+          title={t("连接诊断 · {value1}", { value1: diagnostic.service.name })}
           onClose={() => setDiagnostic(null)}
         >
           <div className="diagnostic-status">
-            {diagnosisLabel(diagnostic.result.code)}{" "}
+            {diagnosisLabel(diagnostic.result.code, t)}{" "}
             <code>{diagnostic.result.code || "unknown"}</code>
           </div>
           <p className="diagnostic-message" role="alert">
-            {diagnostic.result.message || "未收到有效的 HTTP 响应。"}
+            {diagnostic.result.message || t("未收到有效的 HTTP 响应。")}
           </p>
           <p className="form-tip">
             {diagnostic.result.hint ||
-              "请查看 Server 与 Agent 日志中的目标地址及错误信息。"}
+              t("请查看 Server 与 Agent 日志中的目标地址及错误信息。")}
           </p>
           <dl className="diagnostic-fields">
-            <dt>失败阶段</dt>
-            <dd>{diagnostic.result.stage || "未知"}</dd>
-            <dt>目标地址</dt>
+            <dt>{t("失败阶段")}</dt>
+            <dd>{diagnostic.result.stage || t("未知")}</dd>
+            <dt>{t("目标地址")}</dt>
             <dd>
               <code>{diagnostic.result.target || diagnostic.service.url}</code>
             </dd>
-            <dt>站点 ID</dt>
+            <dt>{t("站点 ID")}</dt>
             <dd>
               <code>
                 {diagnostic.result.siteID || diagnostic.service.siteID}
               </code>
             </dd>
-            <dt>耗时</dt>
+            <dt>{t("耗时")}</dt>
             <dd>{diagnostic.result.latencyMs ?? "—"} ms</dd>
             {diagnostic.result.checkedAt && (
               <>
-                <dt>探测时间</dt>
+                <dt>{t("探测时间")}</dt>
                 <dd>
-                  {new Date(diagnostic.result.checkedAt).toLocaleString()}
+                  {formatDate(diagnostic.result.checkedAt)}
                 </dd>
               </>
             )}
             {diagnostic.result.requestID && (
               <>
-                <dt>Server 请求 ID</dt>
+                <dt>{t("Server 请求 ID")}</dt>
                 <dd>
                   <code>{diagnostic.result.requestID}</code>
                 </dd>
               </>
             )}
             {diagnostic.result.agentInstanceID && (
-              <p>
-                Agent 实例：<code>{diagnostic.result.agentInstanceID}</code>
+              <p>{t("Agent 实例：")}<code>{diagnostic.result.agentInstanceID}</code>
               </p>
             )}
             {diagnostic.result.agentRequestID && (
               <>
-                <dt>Agent 请求 ID</dt>
+                <dt>{t("Agent 请求 ID")}</dt>
                 <dd>
                   <code>{diagnostic.result.agentRequestID}</code>
                 </dd>
@@ -1416,7 +1272,7 @@ export default function Home() {
             )}
             {!!diagnostic.result.resolvedIPs?.length && (
               <>
-                <dt>解析到的 IP</dt>
+                <dt>{t("解析到的 IP")}</dt>
                 <dd>
                   <code>{diagnostic.result.resolvedIPs.join(", ")}</code>
                 </dd>
@@ -1425,33 +1281,28 @@ export default function Home() {
           </dl>
           {!!diagnostic.result.attempts?.length && (
             <div className="diagnostic-attempts">
-              <h3>Agent 连接尝试</h3>
+              <h3>{t("Agent 连接尝试")}</h3>
               {diagnostic.result.attempts.map((attempt, index) => (
                 <div key={`${attempt.ip}-${index}`}>
                   <code>{attempt.ip}</code>
-                  <span>{attempt.allowed ? "白名单允许" : "白名单拒绝"}</span>
+                  <span>{attempt.allowed ? t("白名单允许") : t("白名单拒绝")}</span>
                   {attempt.error && <p>{attempt.error}</p>}
                 </div>
               ))}
             </div>
           )}
-          <p className="muted small">
-            按请求 ID 检索两端日志。Agent 在容器中时，localhost / 127.0.0.1
-            指向该容器自身。
-          </p>
-          <div className="modal-actions">
+          <p className="muted small">{t("按请求 ID 检索两端日志。Agent 在容器中时，localhost / 127.0.0.1 指向该容器自身。")}</p>
+          <div className="modal-actions form-actions">
             <button
               className="secondary"
               onClick={() => copy(JSON.stringify(diagnostic.result, null, 2))}
-            >
-              复制诊断信息
-            </button>
+            >{t("复制诊断信息")}</button>
             <button
               className="primary"
               disabled={probing === diagnostic.service.id}
               onClick={() => probe(diagnostic.service)}
             >
-              {probing === diagnostic.service.id ? "探测中…" : "重试"}
+              {probing === diagnostic.service.id ? t("探测中…") : t("重试")}
             </button>
           </div>
         </Modal>
@@ -1460,46 +1311,41 @@ export default function Home() {
         <Modal
           title={
             dialog === "site"
-              ? "接入新站点"
+              ? t("接入新站点")
               : dialog === "service"
-                ? "添加内网应用"
-                : "添加成员"
+                ? t("添加内网应用")
+                : t("添加成员")
           }
           onClose={() => setDialog(null)}
         >
-          <form onSubmit={create}>
+          <form className="form-stack" onSubmit={create}>
             {dialog === "site" ? (
               <>
-                <p className="muted">
-                  为一个内网环境创建站点，再将 Agent
-                  部署到可访问目标服务的机器。
-                </p>
-                <Field label="站点名称">
+                <p className="muted">{t("为一个内网环境创建站点，再将 Agent 部署到可访问目标服务的机器。")}</p>
+                <Field label={t("站点名称")}>
                   <input
                     name="name"
                     required
                     maxLength={100}
                     autoFocus
-                    placeholder="例如：上海数据中心"
+                    placeholder={t("例如：上海数据中心")}
                   />
                 </Field>
               </>
             ) : dialog === "service" ? (
               <>
-                <Field label="应用名称">
+                <Field label={t("应用名称")}>
                   <input
                     name="name"
                     required
                     maxLength={100}
                     autoFocus
-                    placeholder="例如：数据面控制台"
+                    placeholder={t("例如：数据面控制台")}
                   />
                 </Field>
-                <Field label="所属站点">
+                <Field label={t("所属站点")}>
                   <select name="siteID" required defaultValue="">
-                    <option value="" disabled>
-                      选择一个站点
-                    </option>
+                    <option value="" disabled>{t("选择一个站点")}</option>
                     {sites.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}
@@ -1508,8 +1354,8 @@ export default function Home() {
                   </select>
                 </Field>
                 <Field
-                  label="内网地址"
-                  hint="填写 HTTP / HTTPS 地址，可含已配置的子路径，例如 http://grafana.internal:3000/grafana/；DNS 在 Agent 侧解析。"
+                  label={t("内网地址")}
+                  hint={t("填写 HTTP / HTTPS 地址，可含已配置的子路径，例如 http://grafana.internal:3000/grafana/；DNS 在 Agent 侧解析。")}
                 >
                   <input
                     name="url"
@@ -1520,8 +1366,8 @@ export default function Home() {
                 </Field>
                 {root && (
                   <Field
-                    label="自定义访问域名"
-                    hint="可选；仅主机名，不含协议/端口。需要单独配置 DNS 和 TLS。"
+                    label={t("自定义访问域名")}
+                    hint={t("可选；仅主机名，不含协议/端口。需要单独配置 DNS 和 TLS。")}
                   >
                     <input
                       name="customDomain"
@@ -1529,14 +1375,11 @@ export default function Home() {
                     />
                   </Field>
                 )}
-                <p className="form-tip">
-                  添加应用后，请确保目标 IP 和端口位于 Agent
-                  白名单内。路径前缀在公网保留，应用需配置相同子路径。
-                </p>
+                <p className="form-tip">{t("添加应用后，请确保目标 IP 和端口位于 Agent 白名单内。路径前缀在公网保留，应用需配置相同子路径。")}</p>
               </>
             ) : (
               <>
-                <Field label="用户名">
+                <Field label={t("用户名")}>
                   <input
                     name="username"
                     required
@@ -1546,20 +1389,20 @@ export default function Home() {
                   />
                 </Field>
                 {authOptions.oidc && (
-                  <Field label="登录方式">
+                  <Field label={t("登录方式")}>
                     <select
                       value={memberAuth}
                       onChange={(e) => setMemberAuth(e.target.value)}
                     >
-                      <option value="local">本地密码</option>
-                      <option value="oidc">OIDC 统一登录</option>
+                      <option value="local">{t("本地密码")}</option>
+                      <option value="oidc">{t("OIDC 统一登录")}</option>
                     </select>
                   </Field>
                 )}
                 {memberAuth === "oidc" && authOptions.oidc ? (
                   <Field
                     label="OIDC Subject"
-                    hint="从身份提供方获取 sub，精确区分大小写；不会按邮箱自动绑定。"
+                    hint={t("从身份提供方获取 sub，精确区分大小写；不会按邮箱自动绑定。")}
                   >
                     <input
                       name="oidcSubject"
@@ -1571,8 +1414,8 @@ export default function Home() {
                   </Field>
                 ) : (
                   <Field
-                    label="初始密码"
-                    hint="12–72 字节；请通过安全渠道交给成员。"
+                    label={t("初始密码")}
+                    hint={t("12–72 字节；请通过安全渠道交给成员。")}
                   >
                     <input
                       name="password"
@@ -1589,22 +1432,20 @@ export default function Home() {
             )}
             {error && (
               <p role="alert" className="form-error">
-                {error}
+                {t(error)}
               </p>
             )}
-            <div className="modal-actions">
+            <div className="modal-actions form-actions">
               <button
                 type="button"
                 className="secondary"
                 onClick={() => setDialog(null)}
-              >
-                取消
-              </button>
+              >{t("取消")}</button>
               <button
                 className="primary"
                 disabled={busy || (dialog === "service" && !sites.length)}
               >
-                {busy ? "保存中…" : "创建"}
+                {busy ? t("保存中…") : t("创建")}
               </button>
             </div>
           </form>
@@ -1612,24 +1453,18 @@ export default function Home() {
       )}
       {enrollment && (
         <Modal
-          title={`${enrollment.name} · Agent 接入`}
+          title={t("{value1} · Agent 接入", { value1: enrollment.name })}
           onClose={() => setEnrollment(null)}
         >
-          <p className="form-tip">
-            此令牌仅展示一次。请安全保存；关闭窗口后只能通过轮换生成新令牌。
-          </p>
-          <Field label="站点 ID">
+          <p className="form-tip">{t("此令牌仅展示一次。请安全保存；关闭窗口后只能通过轮换生成新令牌。")}</p>
+          <Field label={t("站点 ID")}>
             <code className="token-value">{enrollment.id}</code>
           </Field>
-          <Field label="Agent 令牌">
+          <Field label={t("Agent 令牌")}>
             <code className="token-value">{enrollment.token}</code>
           </Field>
-          <button className="secondary" onClick={() => copy(enrollment.token)}>
-            复制令牌
-          </button>
-          <h3 className="config-label">
-            1. 保存为 agent.local.json 并调整白名单
-          </h3>
+          <button className="secondary" onClick={() => copy(enrollment.token)}>{t("复制令牌")}</button>
+          <h3 className="config-label">{t("1. 保存为 agent.local.json 并调整白名单")}</h3>
           <pre>
             {JSON.stringify(
               {
@@ -1644,19 +1479,30 @@ export default function Home() {
               2,
             )}
           </pre>
-          <h3 className="config-label">2. 在内网机器运行</h3>
+          <h3 className="config-label">{t("2. 在内网机器运行")}</h3>
           <pre>{`read -rs TUNNEL_AGENT_TOKEN\nexport TUNNEL_AGENT_TOKEN\n./tunnel agent --config agent.local.json`}</pre>
-          <p className="muted small">
-            粘贴令牌后回车。非本机连接需使用 HTTPS；私有 CA
-            可通过系统信任库配置。
-          </p>
-          <div className="modal-actions">
-            <button className="primary" onClick={() => setEnrollment(null)}>
-              已安全保存
-            </button>
+          <p className="muted small">{t("粘贴令牌后回车。非本机连接需使用 HTTPS；私有 CA 可通过系统信任库配置。")}</p>
+          <div className="modal-actions form-actions">
+            <button className="primary" onClick={() => setEnrollment(null)}>{t("已安全保存")}</button>
           </div>
         </Modal>
       )}
+      {permitted("sites:manage") && <AgentOnboarding
+        key={`${user.id}:${organization}`}
+        open={onboarding.open}
+        siteID={onboarding.siteID}
+        agentID={onboarding.agentID}
+        addAgent={onboarding.addAgent}
+        onRegistered={(siteID, agentID) => setOnboarding((previous) => previous.open ? { open: true, siteID, agentID } : previous)}
+        organizationID={root ? organization : user.organizationID || "default"}
+        sites={sites}
+        services={services}
+        canManageApps={permitted("applications:manage")}
+        canAccessNewApps={root || !!user.permissions?.includes("applications:access")}
+        onClose={() => setOnboarding((previous) => ({ ...previous, open: false }))}
+        onChanged={() => refresh(user)}
+        onLaunch={(service) => void launch(service)}
+      />}
     </div>
   );
 }
@@ -1671,6 +1517,7 @@ function Empty({
   text: string;
   action?: ReactNode;
 }) {
+
   return (
     <div className="empty">
       <span>
@@ -1683,17 +1530,17 @@ function Empty({
   );
 }
 
-function diagnosisLabel(code?: string) {
+function diagnosisLabel(code: string | undefined, t: Translator) {
   const labels: Record<string, string> = {
-    acl_denied: "白名单拒绝",
-    dns_failed: "DNS 解析失败",
-    connection_refused: "连接被拒绝",
-    network_unreachable: "网络不可达",
-    tls_failed: "TLS 校验失败",
-    timeout: "连接或响应超时",
-    site_offline: "站点离线",
-    invalid_target: "目标配置错误",
-    http_failed: "HTTP 请求失败",
+    acl_denied: t("白名单拒绝"),
+    dns_failed: t("DNS 解析失败"),
+    connection_refused: t("连接被拒绝"),
+    network_unreachable: t("网络不可达"),
+    tls_failed: t("TLS 校验失败"),
+    timeout: t("连接或响应超时"),
+    site_offline: t("站点离线"),
+    invalid_target: t("目标配置错误"),
+    http_failed: t("HTTP 请求失败"),
   };
-  return labels[code || ""] || "不可达";
+  return labels[code || ""] || t("不可达");
 }

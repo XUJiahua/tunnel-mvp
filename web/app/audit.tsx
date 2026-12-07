@@ -1,4 +1,5 @@
 "use client";
+import { useI18n, type Message } from "./i18n/provider";
 import { FormEvent, useEffect, useState } from "react";
 import { api, APIError } from "./api";
 type Entry = {
@@ -35,6 +36,7 @@ const empty: Filters = {
   since: "",
 };
 export function AuditPanel() {
+  const { t, formatDate } = useI18n();
   const [inputs, setInputs] = useState<Filters>(empty),
     [applied, setApplied] = useState<Filters>(empty),
     [entries, setEntries] = useState<Entry[]>([]),
@@ -42,7 +44,7 @@ export function AuditPanel() {
   const [cluster, setCluster] = useState(false);
   const [files, setFiles] = useState(0),
     [skipped, setSkipped] = useState(0),
-    [error, setError] = useState(""),
+    [error, setError] = useState<Message>(""),
     [busy, setBusy] = useState(false);
   async function load(more = false) {
     setBusy(true);
@@ -95,42 +97,37 @@ export function AuditPanel() {
     );
   }
   return (
-    <>
-      <form className="audit-filters" onSubmit={submit}>
-        {cluster && input("nodeID", "来源节点")}
-        {input("event", "事件类型")}
-        {input("siteID", "站点 ID")}
-        {input("user", "操作者")}
-        {input("resourceID", "资源 ID")}
-        {input("since", "起始时间", "datetime-local")}
+    <div className="section-stack">
+      <form className="audit-filters control-toolbar" onSubmit={submit}>
+        {cluster && input("nodeID", t("来源节点"))}
+        {input("event", t("事件类型"))}
+        {input("siteID", t("站点 ID"))}
+        {input("user", t("操作者"))}
+        {input("resourceID", t("资源 ID"))}
+        {input("since", t("起始时间"), "datetime-local")}
         <button className="secondary" disabled={busy}>
-          {busy ? "查询中…" : "查询审计"}
+          {busy ? t("查询中…") : t("查询审计")}
         </button>
       </form>
-      <p className="muted small">
-        {cluster ? "查询已汇聚的集群审计，按接收顺序倒序。待汇聚记录稍后可见。" : "查询当前和全部保留轮转文件，按记录追加顺序倒序。"}
-        每页 100 条，可加载更早记录。{files ? `已索引 ${files} 个文件。` : ""}
-      </p>
+      <p className="muted small">{t("{value1}每页 100 条，可加载更早记录。{value2}", { value1: cluster ? t("查询已汇聚的集群审计，按接收顺序倒序。待汇聚记录稍后可见。") : t("查询当前和全部保留轮转文件，按记录追加顺序倒序。"), value2: files ? t("已索引 {value1} 个文件。", { value1: files }) : "" })}</p>
       {skipped > 0 && (
-        <p className="form-error" role="alert">
-          跳过 {skipped} 条无效或过大记录，原始文件保留。
-        </p>
+        <p className="form-error" role="alert">{t("跳过 {value1} 条无效或过大记录，原始文件保留。", { value1: skipped })}</p>
       )}
       {error && (
         <p className="form-error" role="alert">
-          {error}
+          {t(error)}
         </p>
       )}
       <div className="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>时间</th>
-              <th>事件</th>
-              {cluster && <th>来源节点</th>}
-              <th>操作者</th>
-              <th>站点 / 资源</th>
-              <th>诊断</th>
+              <th>{t("时间")}</th>
+              <th>{t("事件")}</th>
+              {cluster && <th>{t("来源节点")}</th>}
+              <th>{t("操作者")}</th>
+              <th>{t("站点 / 资源")}</th>
+              <th>{t("诊断")}</th>
             </tr>
           </thead>
           <tbody>
@@ -138,13 +135,13 @@ export function AuditPanel() {
               <tr key={entry.eventID || i}>
                 <td>
                   {entry.time
-                    ? new Date(entry.time).toLocaleString()
-                    : "未知时间"}
+                    ? formatDate(entry.time)
+                    : t("未知时间")}
                 </td>
                 <td>
                   <code>{entry.event}</code>
                 </td>
-                {cluster && <td><code>{entry.nodeID || "未知来源"}</code></td>}
+                {cluster && <td><code>{entry.nodeID || t("未知来源")}</code></td>}
                 <td>{entry.user || "Agent"}</td>
                 <td>
                   <code>{entry.siteID || "—"}</code>
@@ -164,16 +161,14 @@ export function AuditPanel() {
           </tbody>
         </table>
       </div>
-      {!entries.length && <p className="muted">没有匹配的审计记录。</p>}
+      {!entries.length && <p className="muted">{t("没有匹配的审计记录。")}</p>}
       {cursor && (
-        <button
+        <div className="button-group"><button
           className="secondary"
           disabled={busy}
           onClick={() => void load(true)}
-        >
-          加载更早记录
-        </button>
+        >{t("加载更早记录")}</button></div>
       )}
-    </>
+    </div>
   );
 }

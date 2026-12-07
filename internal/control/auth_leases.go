@@ -165,6 +165,8 @@ func (s *Server) refreshSharedAuth(ctx context.Context) {
 		if r.accessKey != "" {
 			grant, ok := snapshot.Data.Access[r.accessKey]
 			valid = valid && ok && grant.SessionKey == r.sessionKey && grant.ServiceID == r.serviceID && canAccessService(user, svc)
+		} else if r.agentProbe {
+			valid = valid && canManage(user, svc.OrganizationID, "sites:manage")
 		} else {
 			valid = valid && (canAccessService(user, svc) || canManage(user, svc.OrganizationID, "applications:manage"))
 		}

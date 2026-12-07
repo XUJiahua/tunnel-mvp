@@ -1,6 +1,6 @@
 # 共享认证生命周期（HA-2）
 
-PostgreSQL 后端把会话、应用票据、应用 Cookie 索引、登录限流、OIDC state/nonce/PKCE、注销重放记录和 Keycloak 状态放入私有认证表。JSON/SQLite 继续使用进程内认证状态。HA-2 初始阶段保持单活；[HA-3](cluster-routing.md) 在此基础上增加显式集群模式及节点身份/路由，原有私有构造器仍用于确定性故障注入。
+PostgreSQL 后端把会话、应用票据、应用 Cookie 索引、登录限流、OIDC state/nonce/PKCE、注销重放记录和 Keycloak 状态放入私有认证表。SQLite 继续使用进程内认证状态。HA-2 初始阶段保持单活；[HA-3](cluster-routing.md) 在此基础上增加显式集群模式及节点身份/路由，原有私有构造器仍用于确定性故障注入。
 
 ## 数据与原子性
 

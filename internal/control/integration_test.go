@@ -290,10 +290,7 @@ func TestRealTunnelProxyAndRevocation(t *testing.T) {
 	cancelAgent()
 	waitFor(t, func() bool { return !f.s.tunnel.HasSession(site.ID) })
 	// Tokens and plaintext passwords must never reach persistent state or audit.
-	stateName := "state.json"
-	if f.s.cfg.Storage == "sqlite" {
-		stateName = "state.db"
-	}
+	stateName := "state.db"
 	if f.s.cfg.Storage == "postgres" {
 		stateName = "state.postgres"
 		checkPostgresSecrets(t, os.Getenv("TUNNEL_POSTGRES_DSN"), token, testPassword)

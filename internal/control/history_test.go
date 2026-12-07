@@ -171,7 +171,7 @@ func TestPendingOperationalRestoreBlocksServer(t *testing.T) {
 	if err == nil {
 		t.Fatal("incomplete operational restore allowed Server startup")
 	}
-	if _, err = os.Stat(filepath.Join(dir, "state.json")); !os.IsNotExist(err) {
+	if _, err = os.Stat(filepath.Join(dir, "state.db")); !os.IsNotExist(err) {
 		t.Fatalf("startup initialized state during incomplete restore: %v", err)
 	}
 }

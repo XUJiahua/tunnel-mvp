@@ -24,24 +24,16 @@ func (s *Store) loginUser(username string, identity *Identity) (User, bool, erro
 	if identity == nil && username == "" || identity != nil && (identity.Issuer == "" || identity.Subject == "") {
 		return User{}, false, nil
 	}
-	if b, ok := s.disk.(*sqliteBackend); ok {
-		var u User
-		var found bool
-		var err error
-		if identity == nil {
-			u, found, err = b.readUser("username=?", username)
-		} else {
-			u, found, err = b.readUser("oidc_issuer=? AND oidc_subject=? AND oidc_issuer!=''", identity.Issuer, identity.Subject)
-		}
-		if err != nil {
-			s.queryReadFailures.Add(1)
-		}
-		return u, found, err
+	var u User
+	var found bool
+	var err error
+	if identity == nil {
+		u, found, err = s.disk.readUser("username=?", username)
+	} else {
+		u, found, err = s.disk.readUser("oidc_issuer=? AND oidc_subject=? AND oidc_issuer!=''", identity.Issuer, identity.Subject)
 	}
-	for _, u := range s.state.Users {
-		if identity == nil && u.Username == username || identity != nil && u.Identity != nil && *u.Identity == *identity {
-			return Clone(State{Users: []User{u}}).Users[0], true, nil
-		}
+	if err != nil {
+		s.queryReadFailures.Add(1)
 	}
-	return User{}, false, nil
+	return u, found, err
 }

@@ -57,7 +57,7 @@ func BenchmarkStorageQueries(b *testing.B) {
 					if mode == "membership-index" {
 						sql = `SELECT g.payload FROM group_members m JOIN groups g ON g.id=m.group_id WHERE m.user_id=?`
 					}
-					rows, err := s.disk.(*sqliteBackend).db.Query(sql, "user-0999")
+					rows, err := s.disk.db.Query(sql, "user-0999")
 					if err != nil {
 						b.Fatal(err)
 					}

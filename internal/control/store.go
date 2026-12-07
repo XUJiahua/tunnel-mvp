@@ -26,7 +26,7 @@ func randomID() string {
 }
 func digest(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
 func OpenStore(dir, username, password string) (*Store, error) {
-	return openStore(dir, state.JSON, username, password)
+	return openStore(dir, state.SQLite, username, password)
 }
 func openStore(dir, kind, username, password string) (*Store, error) {
 	return openServingStore(dir, kind, username, password, false)

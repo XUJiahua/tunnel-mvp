@@ -304,6 +304,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/sites/{id}/agents/{agentID}/policy", s.require(true, s.manageAgentPolicy))
 	mux.HandleFunc("GET /api/agents", s.require(false, s.listAgents))
 	mux.HandleFunc("GET /api/sites/{id}/agents", s.require(false, s.listAgents))
+	mux.HandleFunc("GET /api/sites/{id}/agent-setup", s.require(false, s.agentSetup))
+	mux.HandleFunc("POST /api/sites/{id}/agents/enroll", s.require(true, s.enrollSiteAgent))
+	mux.HandleFunc("POST /api/sites/{id}/agents/{agentID}/verify", s.require(false, s.verifySiteAgent))
 	mux.HandleFunc("POST /api/sites/{id}/agents", s.require(true, s.createAgent))
 	mux.HandleFunc("PATCH /api/sites/{id}/agents/{agentID}", s.require(true, s.manageAgent))
 	mux.HandleFunc("DELETE /api/sites/{id}/agents/{agentID}", s.require(true, s.manageAgent))
@@ -360,6 +363,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/me", s.require(false, s.profile))
 	mux.HandleFunc("GET /api/sites", s.require(false, s.listSites))
 	mux.HandleFunc("POST /api/sites", s.require(true, s.createSite))
+	mux.HandleFunc("POST /api/sites/enroll", s.require(true, s.createEnrollment))
+	mux.HandleFunc("PUT /api/sites/{id}/agents/{agentID}/enrollment", s.require(true, s.updateEnrollment))
+	mux.HandleFunc("GET /api/agent-download", s.agentDownload)
 	mux.HandleFunc("DELETE /api/sites/{id}", s.require(true, s.deleteSite))
 	mux.HandleFunc("POST /api/sites/{id}/rotate", s.require(true, s.rotateSite))
 	mux.HandleFunc("GET /api/services", s.require(false, s.listServices))
@@ -489,6 +495,14 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 	if len(version) > 128 {
 		version = version[:128]
 	}
+	if err := s.recordAgentHostname(r); err != nil {
+		if errors.Is(err, state.ErrAuthChanged) {
+			fail(w, 401, "invalid site/instance credentials")
+		} else {
+			fail(w, 503, "Agent identity storage unavailable")
+		}
+		return
+	}
 	var generation uint64
 	if s.cluster != nil {
 		if !s.cluster.valid() || s.cluster.draining.Load() {
@@ -525,6 +539,9 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(r.Context())
 	connection := &agentConnection{policyVersion: policyVersion, key: key, siteID: siteID, instanceID: instance, organizationID: site.OrganizationID, remoteIP: remote, version: version, connectedAt: time.Now().UTC(), cancel: cancel}
 	connection.generation = generation
+	if registration, ok := s.store.agent(instance); ok && registration.Enrollment != nil {
+		connection.setupRevision = registration.Enrollment.Revision
+	}
 	if s.cluster != nil {
 		connection.key = key + "~g" + fmt.Sprint(generation)
 		ctx = context.WithValue(ctx, clusterAgentKey{}, connection.key)

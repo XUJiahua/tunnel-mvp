@@ -40,13 +40,13 @@
 
 模型新增 Groups 和 Invites 可选字段，旧 JSON/backup 缺省字段保持规范字节兼容。SQLite schema v3 增加按 position 排序的 groups/invites 表，各对象存 JSON payload，SQL 校验 JSON 合法性、主键和顺序，业务层验证 payload ID、所有用户/资源/组引用与 token/时间格式。这里有意保留聚合写模型，不宣称这些 JSON 内引用由 SQL FK 约束，也不宣称已完成增量 SQL 优化。
 
-v1/v2 → v3 在目录锁内单事务完成 schema 添加、全量读取和域校验，失败回滚所有添加。新 backup v3 继续读取 v1/v2。正常重启和 JSON→SQLite 迁移保留未使用邀请。
+v1/v2 → v3 在目录锁内单事务完成 schema 添加、全量读取和域校验，失败回滚所有添加。新 backup v3 继续读取 v1/v2。正常重启和 SQLite→PostgreSQL 迁移保留未使用邀请。
 
 **从历史 backup restore 时主动清空未使用邀请**，避免恢复已消费 token 的历史记录使链接重获效力。组、用户和已接受的组成员关系保留，管理员重新签发需要的邀请。备份含 token hash 及成员信息，应按凭据数据保护。
 
 ## 验证
 
-- 双后端验证组授权、单应用/兄弟应用边界、直接与继承授权并集、即时 HTTP/WS/SSE 撤销和控制台保留。
+- SQLite 验证组授权、单应用/兄弟应用边界、直接与继承授权并集、即时 HTTP/WS/SSE 撤销和控制台保留。
 - 邀请验证重复使用、并发单次消费、撤销、用户名冲突、角色固定与明文/散列不泄漏。
-- SQLite v2 迁移、失败回滚、JSON payload/主键一致性、双后端持久化和 restore 不复活旧邀请。
-- 浏览器创建组/邀请、fragment 设密、同一文档重复链接拒绝、真实 Agent 应用访问、组权限收回及手机布局；分别运行 JSON/SQLite。
+- SQLite v2 迁移、失败回滚、JSON payload/主键一致性、SQLite 持久化和 restore 不复活旧邀请。
+- 浏览器创建组/邀请、fragment 设密、同一文档重复链接拒绝、真实 Agent 应用访问、组权限收回及手机布局；运行 SQLite。

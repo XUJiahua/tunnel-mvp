@@ -1,3 +1,4 @@
+import { navigate } from "./navigation-helpers";
 import { test, expect } from "@playwright/test";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import {
@@ -40,7 +41,7 @@ test.beforeAll(async () => {
       publicURL: url,
       accessURL: "http://apps.localhost:25880",
       dataDir: resolve(dir, "data"),
-      storage: process.env.TUNNEL_TEST_STORAGE || "json",
+      storage: process.env.TUNNEL_TEST_STORAGE || "sqlite",
     }),
   );
   server = start(["server", "-c", resolve(dir, "server.json")], {
@@ -73,7 +74,7 @@ test.afterAll(async () => {
   if (dir) rmSync(dir, { recursive: true, force: true });
 });
 
-test("business health history survives verified offline archive and cross-backend restore", async ({
+test("business health history survives verified offline archive and restore", async ({
   page,
   browser,
 }) => {
@@ -124,7 +125,7 @@ test("business health history survives verified offline archive and cross-backen
       .toBe(true);
   }
   await online();
-  await page.getByRole("button", { name: /^应用/ }).click();
+  await navigate(page, "应用");
   await page
     .getByRole("row")
     .filter({ has: page.getByText("Business application", { exact: true }) })
@@ -136,7 +137,7 @@ test("business health history survives verified offline archive and cross-backen
   await editor.getByLabel("健康预期状态", { exact: true }).fill("204");
   await editor.getByRole("button", { name: "保存", exact: true }).click();
   await expect(editor).toHaveCount(0);
-  await page.getByRole("button", { name: "监控历史", exact: true }).click();
+  await navigate(page, "监控历史");
   await page.getByLabel("监控应用", { exact: true }).selectOption(app.id);
   await page.getByRole("button", { name: "检测并刷新", exact: true }).click();
   await expect(
@@ -153,11 +154,11 @@ test("business health history survives verified offline archive and cross-backen
   await expect(
     page.getByRole("cell", { name: "503", exact: true }),
   ).toBeVisible();
-  const context = await browser.newContext(),
+  const context = await browser.newContext({ locale: "zh-CN" }),
     viewer = await context.newPage();
   try {
     await login(viewer, "viewer");
-    await viewer.getByRole("button", { name: "监控历史", exact: true }).click();
+    await navigate(viewer, "监控历史");
     await expect(
       viewer.getByRole("status").filter({ hasText: "2 次检查" }),
     ).toBeVisible();
@@ -207,8 +208,7 @@ test("business health history survives verified offline archive and cross-backen
     cli(["storage", "validate-operations", "--input", bad], false);
     const restoredConfig = resolve(dir, "restored.json"),
       restored = resolve(dir, "restored"),
-      targetStorage =
-        process.env.TUNNEL_TEST_STORAGE === "sqlite" ? "json" : "sqlite";
+      targetStorage = "sqlite";
     writeFileSync(
       restoredConfig,
       JSON.stringify({
@@ -256,7 +256,7 @@ test("business health history survives verified offline archive and cross-backen
       TUNNEL_AGENT_TOKEN: site.token,
     });
     await online();
-    await page.getByRole("button", { name: "监控历史", exact: true }).click();
+    await navigate(page, "监控历史");
     await page.getByLabel("监控应用", { exact: true }).selectOption(app.id);
     await expect(
       page.getByRole("status").filter({ hasText: "2 次检查" }),

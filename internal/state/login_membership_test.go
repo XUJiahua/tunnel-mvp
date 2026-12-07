@@ -8,7 +8,7 @@ import (
 )
 
 func TestLoginPointQueriesAndCommittedIdentity(t *testing.T) {
-	for _, kind := range []string{JSON, SQLite} {
+	for _, kind := range []string{SQLite} {
 		t.Run(kind, func(t *testing.T) {
 			st := organizationSample(t)
 			identity := Identity{Issuer: "https://id.example.com/realm", Subject: "subject"}
@@ -64,7 +64,7 @@ func TestMembershipIndexTransactionAndRebuild(t *testing.T) {
 	dir := t.TempDir()
 	st := organizationSample(t)
 	s := mustOpen(t, dir, SQLite, st)
-	b := s.disk.(*sqliteBackend)
+	b := s.disk
 	// Unrelated writes must not rewrite the derived membership rows.
 	if _, err := b.db.Exec(`CREATE TRIGGER reject_members BEFORE DELETE ON group_members BEGIN SELECT RAISE(ABORT,'test'); END`); err != nil {
 		t.Fatal(err)
@@ -105,7 +105,7 @@ func TestMembershipIndexTransactionAndRebuild(t *testing.T) {
 	if err = s.Update(func(st *State) error { st.Groups[0].MemberIDs = []string{"reader"}; return nil }); err != nil {
 		t.Fatal(err)
 	}
-	b = s.disk.(*sqliteBackend)
+	b = s.disk
 	if _, err = b.db.Exec(`DROP TABLE group_members`); err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestMembershipIndexTransactionAndRebuild(t *testing.T) {
 	if _, err = Export(dir, SQLite, backup); err != nil {
 		t.Fatal(err)
 	}
-	for _, kind := range []string{JSON, SQLite} {
+	for _, kind := range []string{SQLite} {
 		dest := t.TempDir()
 		if _, err = Restore(dest, kind, backup); err != nil {
 			t.Fatal(err)
@@ -134,7 +134,7 @@ func TestMembershipIndexTransactionAndRebuild(t *testing.T) {
 }
 func TestLoginAndMembershipQueryPlans(t *testing.T) {
 	s := mustOpen(t, t.TempDir(), SQLite, organizationSample(t))
-	b := s.disk.(*sqliteBackend)
+	b := s.disk
 	for _, sql := range []string{`SELECT id FROM users WHERE username='reader'`, `SELECT id FROM users WHERE oidc_issuer='issuer' AND oidc_subject='subject' AND oidc_issuer!=''`, `SELECT g.payload FROM group_members m JOIN groups g ON g.id=m.group_id WHERE m.user_id='reader'`} {
 		rows, err := b.db.Query("EXPLAIN QUERY PLAN " + sql)
 		if err != nil {

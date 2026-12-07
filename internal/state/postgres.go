@@ -188,6 +188,24 @@ func openPostgres(ctx context.Context, dsn string, options pgOpenOptions) (*Post
 				return nil, pgSafeError(err)
 			}
 		}
+		var model int
+		if err = tx.QueryRowContext(ctx, `SELECT model_version FROM tunnel_state.meta WHERE singleton`).Scan(&model); err != nil {
+			return nil, pgSafeError(err)
+		}
+		if model == 10 || model == 11 {
+			// An additive JSON model still needs a compatibility fence. Upgrade only
+			// when this session is the sole repository lifecycle-lock holder.
+			var exclusive bool
+			if err = tx.QueryRowContext(ctx, `SELECT pg_try_advisory_xact_lock($1,$2)`, pgNamespace, pgRuntimeKey).Scan(&exclusive); err != nil {
+				return nil, pgSafeError(err)
+			}
+			if !exclusive {
+				return nil, ErrPostgresBusy
+			}
+			if _, err = tx.ExecContext(ctx, `UPDATE tunnel_state.meta SET model_version=$1,revision=revision+1 WHERE singleton`, SchemaVersion); err != nil {
+				return nil, pgSafeError(err)
+			}
+		}
 	}
 	if options.cluster {
 		if err = pgCreateObservationSchema(ctx, tx); err != nil {

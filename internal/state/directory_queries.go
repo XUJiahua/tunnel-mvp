@@ -105,14 +105,10 @@ func (s *Store) Directory(q DirectoryQuery) (DirectoryPage, error) {
 	var page DirectoryPage
 	var last int
 	var more bool
-	if b, ok := s.disk.(*sqliteBackend); ok {
-		page.State, last, more, err = b.directory(q, after)
-		if err != nil {
-			s.queryReadFailures.Add(1)
-			return DirectoryPage{}, err
-		}
-	} else {
-		page.State, last, more = memoryDirectory(s.state, q, after)
+	page.State, last, more, err = s.disk.directory(q, after)
+	if err != nil {
+		s.queryReadFailures.Add(1)
+		return DirectoryPage{}, err
 	}
 	if more {
 		page.NextCursor = directoryNext(s.epoch, s.revision, scope, last)

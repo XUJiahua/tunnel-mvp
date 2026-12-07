@@ -1,3 +1,4 @@
+import { navigate } from "./navigation-helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
@@ -51,13 +52,19 @@ function target(req: http.IncomingMessage) {
 function forward(req: http.IncomingMessage) {
   return http.request({ hostname: "127.0.0.1", port: ports[target(req)], path: req.url, method: req.method, headers: req.headers });
 }
-async function startNode(index: number, binary: string) {
+async function startNode(index: number, binary: string, rejected?: RegExp) {
   const path = resolve(dir, `server-${index}.json`);
   writeFileSync(path, JSON.stringify({ listen: `127.0.0.1:${ports[index]}`, publicURL, accessURL: "http://apps.localhost:27880", storage: "postgres", dataDir: dataDirs[index], cluster: {
     enabled: true, nodeID: nodeIDs[index], listen: `127.0.0.1:${privatePorts[index]}`, advertiseURL: `https://127.0.0.1:${privatePorts[index]}`,
     caFile: resolve(dir, "pki/ca.crt"), certFile: resolve(dir, "pki", nodeIDs[index], "node.crt"), keyFile: resolve(dir, "pki", nodeIDs[index], "node.key"),
   } }));
   nodes[index] = start(binary, ["server", "-c", path], `server-${index}`, { TUNNEL_ADMIN_PASSWORD: password });
+  if (rejected) {
+    await expect.poll(() => nodes[index]?.exitCode, { timeout: 20000 }).not.toBe(null);
+    expect(nodes[index]?.exitCode).not.toBe(0);
+    expect(readFileSync(resolve(dir, `server-${index}.log`), "utf8")).toMatch(rejected);
+    return;
+  }
   await expect.poll(async () => {
     if (nodes[index]?.exitCode !== null) throw new Error(readFileSync(resolve(dir, `server-${index}.log`), "utf8"));
     try {
@@ -92,7 +99,7 @@ async function converged(page: Page) {
 
 // These are real CLI processes, private mTLS, Agents, a load balancer and an
 // actual browser. No intercepted API responses or simulated old-version reader.
-test.describe("HA-4 real mixed-version cluster", () => {
+test.describe("HA model upgrade and real cluster recovery", () => {
   test.skip(!enabled, "requires isolated PostgreSQL CI container");
   test.beforeAll(async () => {
     expect(legacy, "pinned HA-3 CLI must be supplied").not.toBe("");
@@ -131,7 +138,12 @@ test.describe("HA-4 real mixed-version cluster", () => {
       res.end('<h1>cluster-live</h1><div id="events">waiting</div><script>const source=new EventSource("/events");source.onmessage=e=>document.getElementById("events").textContent=e.data;</script>');
     });
     await new Promise<void>((done) => upstream!.listen(27885, "127.0.0.1", done));
-    await startNode(0, legacy); await startNode(1, current);
+    // A live v10 repository fences the v12 migration. Only a full stop permits
+    // the new model; no old executable is patched to simulate compatibility.
+    await startNode(0, legacy);
+    await startNode(1, current, /PostgreSQL database is in use/);
+    await stop(nodes[0]);
+    await startNode(0, current); await startNode(1, current);
   });
   test.afterAll(async ({}, info) => {
     for (const child of [...agents, ...nodes]) await stop(child);
@@ -145,7 +157,7 @@ test.describe("HA-4 real mixed-version cluster", () => {
     dir = "";
   });
 
-  test("mixed routing, drain-preserved SSE, rolling rollback and paired fresh-database recovery", async ({ page, context }) => {
+  test("offline model upgrade, old-version fencing, drain-preserved SSE and paired fresh-database recovery", async ({ page, context }) => {
     test.setTimeout(180000);
     await login(page);
     const site = await api(page, "/sites", { name: "Cluster recovery site" });
@@ -159,10 +171,10 @@ test.describe("HA-4 real mixed-version cluster", () => {
     }
     agents[1] = start(current, ["agent", "-c", agentConfigs[1]], "agent-1", { TUNNEL_AGENT_TOKEN: agentTokens[1] });
     await online(page, registrations[1].agent.id);
-    await page.getByRole("button", { name: "监控历史", exact: true }).click();
+    await navigate(page, "集群节点");
     const clusterPanel = page.getByRole("region", { name: "集群节点" });
-    await expect(clusterPanel).toContainText("观测覆盖不完整");
-    await expect(clusterPanel.getByRole("row").filter({ hasText: "browser-a" })).toContainText("未上报");
+    await converged(page);
+    await expect(clusterPanel).toContainText("全部节点正在上报", { timeout: 20000 });
     const firstLaunch = await api(page, `/services/${app.id}/launch`, {});
     const application = await context.newPage(); await application.goto(firstLaunch.url);
     await expect(application.getByRole("heading", { name: "cluster-live" })).toBeVisible();
@@ -189,26 +201,29 @@ test.describe("HA-4 real mixed-version cluster", () => {
     expect(await second.evaluate(() => fetch("/commit", { method: "POST", body: "one execution" }).then((r) => r.text()))).toBe("committed");
     expect(commits).toBe(1);
 
-    // A upgrades while B's management listener and existing owner channels live.
+    // Same-model A restarts while B's management listener and owner channels live.
     await stop(nodes[0]); await startNode(0, current); selected = 0;
     await converged(page);
     await api(page, "/cluster/local/drain", { nodeID: "browser-a", draining: false });
     selected = 1; await api(page, "/cluster/local/drain", { nodeID: "browser-b", draining: false }); selected = 0;
-    await page.reload(); await page.getByRole("button", { name: "监控历史", exact: true }).click();
+    await page.reload(); await navigate(page, "集群节点");
     await expect(clusterPanel).toContainText("全部节点正在上报", { timeout: 20000 });
     await expect(page.getByRole("columnheader", { name: "来源节点", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "审计日志", exact: true }).click();
+    await navigate(page, "审计日志");
     await expect(page.getByLabel("来源节点", { exact: true })).toBeVisible();
     await page.getByLabel("来源节点", { exact: true }).fill("browser-b");
     await page.getByRole("button", { name: "查询审计", exact: true }).click();
     await expect(page.getByRole("cell", { name: "browser-b", exact: true }).first()).toBeVisible();
 
-    // Roll B back to the actual HA-3 executable and then upgrade it again.
+    // A schema/model rollback needs the pre-upgrade backup. An actual old HA-3
+    // executable must reject v12 while the healthy current node keeps serving.
+    await online(page, registrations[0].agent.id);
     selected = 1; await api(page, "/cluster/local/drain", { nodeID: "browser-b", draining: true }); selected = 0;
-    await stop(nodes[1]); await startNode(1, legacy);
-    await expect.poll(async () => (await api(page, "/cluster/status")).nodes.find((n: NodeStatus) => n.nodeID === "browser-b")?.fresh).toBe(false);
-    await online(page, registrations[1].agent.id);
-    await stop(nodes[1]); await startNode(1, current); await converged(page);
+    await stop(nodes[1]); await startNode(1, legacy, /unsupported PostgreSQL schema\/model/);
+    expect((await page.request.get(publicURL + "/healthz")).status()).toBe(200);
+    expect(await second.evaluate(() => fetch("/commit", { method: "POST", body: "after rejected rollback" }).then((r) => r.text()))).toBe("committed");
+    expect(commits).toBe(2);
+    await startNode(1, current); await online(page, registrations[1].agent.id); await converged(page);
     await application.close(); await second.close();
     for (const index of [0, 1]) { selected = index; expect((await api(page, `/audit?event=probe&resourceID=${app.id}`)).entries.filter((e: { eventID: string }) => e.eventID === eventID)).toHaveLength(1); }
 
@@ -245,9 +260,9 @@ test.describe("HA-4 real mixed-version cluster", () => {
     const restoredLaunch = await api(page, `/services/${app.id}/launch`, {});
     const restoredApp = await context.newPage(); await restoredApp.goto(restoredLaunch.url);
     await expect(restoredApp.getByRole("heading", { name: "cluster-live" })).toBeVisible();
-    expect(await restoredApp.evaluate(() => fetch("/commit", { method: "POST", body: "second execution" }).then((r) => r.text()))).toBe("committed"); expect(commits).toBe(2);
+    expect(await restoredApp.evaluate(() => fetch("/commit", { method: "POST", body: "third execution after restore" }).then((r) => r.text()))).toBe("committed"); expect(commits).toBe(3);
     await restoredApp.close();
-    await page.goto(publicURL); await page.getByRole("button", { name: "监控历史", exact: true }).click();
+    await page.goto(publicURL); await navigate(page, "集群节点");
     await expect(page.getByRole("region", { name: "集群节点" })).toContainText("全部节点正在上报", { timeout: 20000 });
   });
 });

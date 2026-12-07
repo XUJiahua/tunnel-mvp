@@ -1,4 +1,5 @@
 "use client";
+import { useI18n, type Message } from "./i18n/provider";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 type Service = { id: string; name: string; url: string };
@@ -18,11 +19,12 @@ type History = {
   probeIntervalSeconds: number;
 };
 export function MonitoringHistory({ services }: { services: Service[] }) {
+  const { t, formatDate } = useI18n();
   const generation = useRef(0);
   const [id, setID] = useState(services[0]?.id || ""),
     [hours, setHours] = useState("24"),
     [data, setData] = useState<History | null>(null),
-    [error, setError] = useState(""),
+    [error, setError] = useState<Message>(""),
     [busy, setBusy] = useState(false);
   const selected = services.find((s) => s.id === id) || services[0],
     serviceID = selected?.id || "";
@@ -77,12 +79,12 @@ export function MonitoringHistory({ services }: { services: Service[] }) {
       )
       .join(" ");
   return (
-    <>
-      <div className="history-controls">
+    <div className="section-stack">
+      <div className="history-controls control-toolbar">
         <label className="field">
-          <span>监控应用</span>
+          <span>{t("监控应用")}</span>
           <select
-            aria-label="监控应用"
+            aria-label={t("监控应用")}
             value={serviceID}
             onChange={(e) => setID(e.target.value)}
           >
@@ -94,28 +96,26 @@ export function MonitoringHistory({ services }: { services: Service[] }) {
           </select>
         </label>
         <label className="field">
-          <span>历史窗口</span>
+          <span>{t("历史窗口")}</span>
           <select
-            aria-label="历史窗口"
+            aria-label={t("历史窗口")}
             value={hours}
             onChange={(e) => setHours(e.target.value)}
           >
-            <option value="1">最近 1 小时</option>
-            <option value="24">最近 24 小时</option>
-            <option value="168">最近 7 天</option>
+            <option value="1">{t("最近 1 小时")}</option>
+            <option value="24">{t("最近 24 小时")}</option>
+            <option value="168">{t("最近 7 天")}</option>
           </select>
         </label>
         <button
           className="secondary"
           disabled={!serviceID || busy}
           onClick={() => void probe()}
-        >
-          检测并刷新
-        </button>
+        >{t("检测并刷新")}</button>
       </div>
       {error && (
         <p className="form-error" role="alert">
-          {error}
+          {t(error)}
         </p>
       )}
       {selected && (
@@ -124,18 +124,15 @@ export function MonitoringHistory({ services }: { services: Service[] }) {
         </p>
       )}
       {!samples.length ? (
-        <p className="muted">当前检查配置暂无历史，点击“检测并刷新”采集。</p>
+        <p className="muted">{t("当前检查配置暂无历史，点击“检测并刷新”采集。")}</p>
       ) : (
         <>
-          <p role="status">
-            {samples.length} 次检查 · {healthy} 次健康 ·{" "}
-            {Math.round((healthy / samples.length) * 100)}% 健康比例
-          </p>
+          <p role="status">{t("{value1} 次检查 · {value2} 次健康 · {value3}% 健康比例", { value1: samples.length, value2: healthy, value3: Math.round((healthy / samples.length) * 100) })}</p>
           <svg
             className="history-chart"
             viewBox="0 0 720 190"
             role="img"
-            aria-label="应用健康状态与响应延迟历史"
+            aria-label={t("应用健康状态与响应延迟历史")}
           >
             <line
               x1="40"
@@ -175,27 +172,23 @@ export function MonitoringHistory({ services }: { services: Service[] }) {
                   }
                 >
                   <title>
-                    {new Date(s.checkedAt).toLocaleString()} ·{" "}
-                    {s.status || s.code || "不可达"} · {s.latencyMs} ms{s.nodeID ? ` · ${s.nodeID}` : ""}
+                    {formatDate(s.checkedAt)} ·{" "}
+                    {s.status || s.code || t("不可达")} · {s.latencyMs} ms{s.nodeID ? ` · ${s.nodeID}` : ""}
                   </title>
                 </rect>
               </g>
             ))}
           </svg>
-          <p className="muted small">
-            绿：符合健康策略；黄：HTTP 可达但状态不符；红：连接失败。保留期{" "}
-            {data?.retentionHours} 小时，每应用最多 {data?.maxSamples}{" "}
-            条，采集间隔影响实际覆盖时间；修改检查配置后显示对应配置的历史。
-          </p>
+          <p className="muted small">{t("绿：符合健康策略；黄：HTTP 可达但状态不符；红：连接失败。保留期 {value1} 小时，每应用最多 {value2} 条，采集间隔影响实际覆盖时间；修改检查配置后显示对应配置的历史。", { value1: data?.retentionHours, value2: data?.maxSamples })}</p>
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>检查时间</th>
-                  {samples.some((s) => s.nodeID) && <th>来源节点</th>}
-                  <th>健康状态</th>
-                  <th>HTTP / 错误</th>
-                  <th>延迟</th>
+                  <th>{t("检查时间")}</th>
+                  {samples.some((s) => s.nodeID) && <th>{t("来源节点")}</th>}
+                  <th>{t("健康状态")}</th>
+                  <th>{t("HTTP / 错误")}</th>
+                  <th>{t("延迟")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -204,14 +197,14 @@ export function MonitoringHistory({ services }: { services: Service[] }) {
                   .reverse()
                   .map((s, i) => (
                     <tr key={`${s.checkedAt}-${i}`}>
-                      <td>{new Date(s.checkedAt).toLocaleString()}</td>
-                      {samples.some((sample) => sample.nodeID) && <td><code>{s.nodeID || "未知来源"}</code></td>}
+                      <td>{formatDate(s.checkedAt)}</td>
+                      {samples.some((sample) => sample.nodeID) && <td><code>{s.nodeID || t("未知来源")}</code></td>}
                       <td>
                         {s.healthy
-                          ? "健康"
+                          ? t("健康")
                           : s.reachable
-                            ? "状态不符"
-                            : "不可达"}
+                            ? t("状态不符")
+                            : t("不可达")}
                       </td>
                       <td>{s.status || s.code || "—"}</td>
                       <td>{s.latencyMs} ms</td>
@@ -222,6 +215,6 @@ export function MonitoringHistory({ services }: { services: Service[] }) {
           </div>
         </>
       )}
-    </>
+    </div>
   );
 }

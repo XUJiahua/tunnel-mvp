@@ -1,20 +1,22 @@
 # tunnel 操作手册
 
-本手册随代码更新。状态后端选择、JSON → SQLite 迁移及可移植备份见 [存储操作手册](storage-operations.md)。快速部署仍见 [README](../README.md)，设计语义见 [管理与运行设计](design/operations-and-access.md)，后续功能见 [路线图](roadmap.md)。
+本手册随代码更新。状态后端选择、SQLite → PostgreSQL 迁移及可移植备份见 [存储操作手册](storage-operations.md)。快速部署仍见 [README](../README.md)，设计语义见 [管理与运行设计](design/operations-and-access.md)，后续功能见 [路线图](roadmap.md)。
 
 ## 1. 从 v0.1.1 升级
 
-按 [v0.1.1 专项升级与恢复](upgrade-v0.1.1.md) 操作。v0.1.1 只有 JSON，且没有 storage 命令或目录锁；必须先停机并备份整个旧目录及配置。当前版本授权 schema/backup v10、monitor schema v3；已有 SQLite 的升级另见 [存储手册](storage-operations.md)。
+当前版本不支持旧 JSON 部署或 v0.1.1 数据升级。当前版本授权 schema/backup v11、monitor schema v3；已有 SQLite 的升级另见 [存储手册](storage-operations.md)。
 
 Server 重启清空设备会话和票据，旧 Agent 可通过兼容站点令牌重连。先验收原入口，再逐台迁移独立 Agent 凭据。回退必须恢复旧二进制、旧配置和升级前完整目录，不能把新格式数据交给旧程序。当前仍为单控制面，不支持共享目录。
 
 ## 2. 新建站点与应用
 
-1. 管理员在概览点击“接入新站点”，保存站点 ID 和一次性展示的令牌。
-2. 在可访问内网目标的机器准备 Agent 配置，设置准确的 CIDR、端口和可选主机名。
-3. 注入 `TUNNEL_AGENT_TOKEN` 后启动 Agent；非回环控制面必须使用 HTTPS。
-4. 创建应用，填写 HTTP/HTTPS 源地址，例如 `http://grafana.internal:3000`。
-5. 检测连接，通过后打开应用；应用自身仍使用自己的账号登录。
+1. 在概览或站点页点击“接入应用”，填写内网 HTTP/HTTPS 地址，选择部署方式并确认本地允许范围；不需要预先命名站点或设备。
+2. 下载自动生成的配置和同平台 Agent，通过受保护的终端 / 服务环境注入独立实例的 `TUNNEL_AGENT_TOKEN` 并启动；非回环控制面必须使用 HTTPS。
+3. 连接后自动使用主机名作为设备默认名称。检测应用，通过后打开；应用自身仍使用自己的账号登录。名称均可稍后整理，设备名称留空恢复使用主机名。
+4. 关闭或刷新后，从站点卡片“继续接入”；刷新后令牌不能重读，遗失时明确轮换该设备凭据。ACL 修复需要在 Agent 机器应用配置再重试。
+5. 已有站点可继续在应用页添加应用、在“Agent 实例”增加设备。旧站点令牌模式保留兼容，新接入默认使用独立实例凭据。
+
+完整部署及恢复边界见 [Agent 操作手册](agent-operations.md#首次接入应用)。
 
 Agent 在容器里时，`127.0.0.1` 是容器本身。内网 HTTPS 的 CA 必须被 Server 信任，Agent 连接控制面的 CA 必须被 Agent 信任。
 

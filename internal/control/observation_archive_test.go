@@ -129,7 +129,7 @@ func TestObservationJournalHA3ArchiveCompatibility(t *testing.T) {
 	address := listener.Addr().String()
 	listener.Close()
 	public := "http://" + address
-	cfg, _ := json.Marshal(map[string]any{"listen": address, "publicURL": public, "accessURL": "http://apps.localhost:39999", "dataDir": dir, "storage": "json"})
+	cfg, _ := json.Marshal(map[string]any{"listen": address, "publicURL": public, "accessURL": "http://apps.localhost:39999", "dataDir": dir, "storage": "sqlite"})
 	configPath := filepath.Join(t.TempDir(), "server.json")
 	if err = os.WriteFile(configPath, cfg, 0600); err != nil {
 		t.Fatal(err)
@@ -137,7 +137,7 @@ func TestObservationJournalHA3ArchiveCompatibility(t *testing.T) {
 	runCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	cmd := exec.CommandContext(runCtx, old, "server", "-c", configPath)
-	cmd.Env = append(os.Environ(), "TUNNEL_STORAGE=json", "TUNNEL_ADMIN_PASSWORD="+testPassword)
+	cmd.Env = append(os.Environ(), "TUNNEL_STORAGE=sqlite", "TUNNEL_ADMIN_PASSWORD="+testPassword)
 	log, err := os.Create(filepath.Join(t.TempDir(), "old-server.log"))
 	if err != nil {
 		t.Fatal(err)

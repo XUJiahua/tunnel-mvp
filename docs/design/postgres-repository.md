@@ -4,7 +4,7 @@
 
 ## 数据与事务
 
-使用纯 Go `github.com/lib/pq v1.12.3`。`tunnel_state` schema v2（从 v1 事务升级）保存授权模型 v10；portable backup 继续 v10，JSON/SQLite 格式不变。各实体以 JSONB payload 为规范数据，生成列提供用户名、OIDC issuer/subject、域名、资源和组织归属的数据库约束。grant、group member 与 credential 关系在同一事务维护。默认组织使用内部占位行，导出不包含它。数据库管理员仍是可信边界，不支持绕过 Repository 直接改表。
+使用纯 Go `github.com/lib/pq v1.12.3`。`tunnel_state` 当前 schema v3（从 v1/v2 事务升级）保存授权模型 v12；portable backup v12。Agent 接入与验证准入新增 Agent payload 字段，模型 v10/v11→v12 需要独占生命周期锁，拒绝与旧模型客户端混跑，见 [接入设计](agent-onboarding.md)。各实体以 JSONB payload 为规范数据，生成列提供用户名、OIDC issuer/subject、域名、资源和组织归属的数据库约束。grant、group member 与 credential 关系在同一事务维护。默认组织使用内部占位行，导出不包含它。数据库管理员仍是可信边界，不支持绕过 Repository 直接改表。
 
 每次变更先以 READ COMMITTED 锁定 singleton 修订行，再读取最新完整状态、调用变更函数、执行既有全量语义校验、写数据并递增修订号。等待锁的客户端读取上一事务提交后的状态。拒绝、校验错误、数据库写入/约束错误全部回滚；回调不会自动重放。唯一值交换使用延迟唯一约束，组织与资源引用由延迟外键约束。最后本地管理员保护在最新锁定状态上校验。
 
@@ -24,12 +24,12 @@
 
 Server 打开时还写持久 runtime_owner。正常关闭先取消应用流并等待 Agent 连接退出，再由原固定连接清除 owner。异常退出或固定连接断开不能清除标记，即使 advisory lock 已释放，新 Server 仍拒绝启动。运维必须先停止/外部隔离旧 Server，再明确执行恢复命令；不能因数据库恢复而自动接管。HA-3 将以租约/generation 及内部流 fencing 实现可验收的自动接管。
 
-运行目录继续有本地生命周期锁，保存 audit/monitor；`state.postgres` 仅包含数据库实例 ID、没有 DSN。目录不能同时含本地 state.json/state.db/sidecar，也不能改绑另一数据库。JSON/SQLite 拒绝打开 PostgreSQL 标记目录。不得共享运行目录。
+运行目录继续有本地生命周期锁，保存 audit/monitor；`state.postgres` 仅包含数据库实例 ID、没有 DSN。目录不能同时含本地 state.db/sidecar，也不能改绑另一数据库。SQLite 拒绝打开 PostgreSQL 标记目录。不得共享运行目录。
 
 ## 迁移与验证
 
-停机 JSON/SQLite→新 PostgreSQL 数据库保留 ID、密码/令牌散列、授权、Agent 和未使用邀请。SQLite 在临时副本上读取/升级/重建派生索引，原文件字节不变；出现 journal/WAL/SHM 必须先完成原数据库恢复。目标库已初始化即拒绝覆盖。PostgreSQL 的全局 credential 唯一约束比历史本地存储更严格：多个站点复用 legacy token 时明确拒绝导入，要求先轮换重复凭据；不静默转换。portable restore 校验后清空 pending 邀请，防止历史备份复活已消费凭据；跨三后端保持同一规则。
+停机 SQLite→新 PostgreSQL 数据库保留 ID、密码/令牌散列、授权、Agent 和未使用邀请。SQLite 在临时副本上读取/升级/重建派生索引，原文件字节不变；出现 journal/WAL/SHM 必须先完成原数据库恢复。目标库已初始化即拒绝覆盖。PostgreSQL 的全局 credential 唯一约束比历史本地存储更严格：多个站点复用 legacy token 时明确拒绝导入，要求先轮换重复凭据；不静默转换。portable restore 校验后清空 pending 邀请，防止历史备份复活已消费凭据；跨 SQLite/PostgreSQL 两后端保持同一规则。
 
-CI 使用 PostgreSQL 15、18 隔离服务，每个测试创建独立随机数据库，测试 DSN 所指库只用于创建/销毁测试库，不删其 schema。覆盖并发写无丢失、回调一次执行、CAS/重建重试、并发最后管理员、唯一值交换、跨组织 FK、注入写失败、跨语句一致读、跨客户端游标、固定连接终止、持久运行标记、三后端备份恢复及真实 Agent HTTP/WS/SSE。完整控制面回归另以 PostgreSQL 后端运行。
+CI 使用 PostgreSQL 15、18 隔离服务，每个测试创建独立随机数据库，测试 DSN 所指库只用于创建/销毁测试库，不删其 schema。覆盖并发写无丢失、回调一次执行、CAS/重建重试、并发最后管理员、唯一值交换、跨组织 FK、注入写失败、跨语句一致读、跨客户端游标、固定连接终止、持久运行标记、SQLite/PostgreSQL 两后端备份恢复及真实 Agent HTTP/WS/SSE。完整控制面回归另以 PostgreSQL 后端运行。
 
 参考：[PostgreSQL 事务隔离](https://www.postgresql.org/docs/current/transaction-iso.html)、[显式锁](https://www.postgresql.org/docs/current/explicit-locking.html)、[数据库约束](https://www.postgresql.org/docs/current/ddl-constraints.html)。操作见 [PostgreSQL 手册](../postgres-operations.md)。

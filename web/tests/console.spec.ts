@@ -1,3 +1,4 @@
+import { navigate, accountAction } from "./navigation-helpers";
 import { test, expect } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
@@ -6,7 +7,7 @@ import { resolve } from "node:path";
 import http from "node:http";
 
 const root = resolve(process.cwd(), "..");
-const consoleURL = "http://localhost:18080";
+let consoleURL: string, consolePort: number, upstreamURL: string, upstreamPort: number;
 const password = "browser-fixture-password-123";
 let dir: string;
 let server: ChildProcess;
@@ -31,14 +32,19 @@ async function stop(child?: ChildProcess) {
 }
 
 test.beforeAll(async () => {
+  const reservation = http.createServer();
+  await new Promise<void>((done) => reservation.listen(0, "127.0.0.1", done));
+  consolePort = (reservation.address() as { port: number }).port;
+  await new Promise<void>((done) => reservation.close(() => done()));
+  consoleURL = `http://localhost:${consolePort}`;
   dir = mkdtempSync(resolve(tmpdir(), "tunnel-e2e-"));
   writeFileSync(
     resolve(dir, "server.json"),
     JSON.stringify({
-      listen: "127.0.0.1:18080",
-      storage: process.env.TUNNEL_TEST_STORAGE || "json",
+      listen: `127.0.0.1:${consolePort}`,
+      storage: process.env.TUNNEL_TEST_STORAGE || "sqlite",
       publicURL: consoleURL,
-      accessURL: "http://apps.localhost:18080",
+      accessURL: `http://apps.localhost:${consolePort}`,
       dataDir: resolve(dir, "data"),
     }),
   );
@@ -62,7 +68,7 @@ test.beforeAll(async () => {
       res.writeHead(302, {
         "Set-Cookie":
           "demo_session=authenticated; Domain=internal.example; Path=/; HttpOnly",
-        Location: "http://127.0.0.1:3000/",
+        Location: upstreamURL + "/",
       });
       res.end();
       return;
@@ -72,7 +78,7 @@ test.beforeAll(async () => {
       return;
     }
     if (req.url !== "/login") {
-      res.writeHead(302, { Location: "http://127.0.0.1:3000/login" });
+      res.writeHead(302, { Location: upstreamURL + "/login" });
       res.end();
       return;
     }
@@ -80,7 +86,9 @@ test.beforeAll(async () => {
       '<!doctype html><h1>Internal platform sign in</h1><form action="/login" method="post"><label>Account<input name="account"></label><button>Sign in</button></form>',
     );
   });
-  await new Promise<void>((done) => upstream.listen(3000, "127.0.0.1", done));
+  await new Promise<void>((done) => upstream.listen(0, "127.0.0.1", done));
+  upstreamPort = (upstream.address() as { port: number }).port;
+  upstreamURL = `http://127.0.0.1:${upstreamPort}`;
 });
 
 test.afterAll(async () => {
@@ -100,22 +108,21 @@ test("enroll site, open and log in to internal app, enforce viewer permissions",
   await page.getByLabel("用户名", { exact: true }).fill("admin");
   await page.getByLabel("密码", { exact: true }).fill(password);
   await page.getByRole("button", { name: "登录控制台" }).click();
-  await page.getByRole("button", { name: "接入新站点" }).click();
-  await page.getByLabel("站点名称").fill("上海数据中心");
-  await page.getByRole("button", { name: "创建", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "上海数据中心 · Agent 接入" }),
-  ).toBeVisible();
-  const siteID = await page.locator(".token-value").nth(0).textContent();
-  const token = await page.locator(".token-value").nth(1).textContent();
-  if (!siteID || !token) throw new Error("Missing Agent credentials");
-  await page.getByRole("button", { name: "已安全保存" }).click();
+  await expect(page.locator(".profile")).toContainText("admin");
+  // Keep the legacy site-token compatibility path covered. The new UI-driven
+  // independent-device enrollment is exercised in onboarding.spec.ts.
+  const registration = await page.request.post(consoleURL + "/api/sites", {
+    headers: { Origin: consoleURL }, data: { name: "上海数据中心" },
+  });
+  expect(registration.status()).toBe(201);
+  const legacy = await registration.json();
+  const siteID: string = legacy.site.id, token: string = legacy.token;
   writeFileSync(
     resolve(dir, "agent.json"),
     JSON.stringify({
       serverURL: consoleURL,
       siteID,
-      allow: [{ cidr: "127.0.0.0/8", ports: [3000] }],
+      allow: [{ cidr: "127.0.0.0/8", ports: [upstreamPort] }],
     }),
   );
   agent = start(["agent", "-config", resolve(dir, "agent.json")], {
@@ -133,17 +140,16 @@ test("enroll site, open and log in to internal app, enforce viewer permissions",
     .toBe(true);
   await page.getByRole("button", { name: "刷新数据" }).click();
 
-  await page.getByRole("button", { name: "接入新站点" }).click();
-  await page.getByLabel("站点名称").fill("北京研发环境");
-  await page.getByRole("button", { name: "创建", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "北京研发环境 · Agent 接入" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "已安全保存" }).click();
+  const secondSite = await page.request.post(consoleURL + "/api/sites", {
+    headers: { Origin: consoleURL }, data: { name: "北京研发环境" },
+  });
+  expect(secondSite.status()).toBe(201);
+  await page.getByRole("button", { name: "刷新数据" }).click();
+  await expect(page.getByRole("heading", { name: "北京研发环境" })).toBeVisible();
   await page.getByRole("button", { name: "添加应用", exact: true }).click();
   await page.getByLabel("应用名称").fill("数据面控制台");
   await page.getByLabel("所属站点").selectOption(siteID);
-  await page.getByLabel("内网地址").fill("http://127.0.0.1:3000");
+  await page.getByLabel("内网地址").fill(upstreamURL);
   await page.getByRole("button", { name: "创建", exact: true }).click();
   await page.getByRole("button", { name: "检测连接", exact: true }).click();
   await expect(page.getByRole("button", { name: /HTTP 302/ })).toBeVisible();
@@ -154,7 +160,7 @@ test("enroll site, open and log in to internal app, enforce viewer permissions",
   await expect(
     app.getByRole("heading", { name: "Internal platform sign in" }),
   ).toBeVisible();
-  expect(app.url()).toContain(".apps.localhost:18080/login");
+  expect(app.url()).toContain(`.apps.localhost:${consolePort}/login`);
   await app.getByLabel("Account").fill("john");
   await app.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(
@@ -214,7 +220,7 @@ test("enroll site, open and log in to internal app, enforce viewer permissions",
   ).toBeVisible();
   await diagnosis.getByRole("button", { name: "关闭", exact: true }).click();
 
-  await page.getByRole("button", { name: "访问权限", exact: true }).click();
+  await navigate(page, "成员与权限");
   await page.getByRole("button", { name: "添加成员", exact: true }).click();
   await page.getByLabel("用户名", { exact: true }).fill("reader");
   await page.getByLabel("初始密码").fill(password);
@@ -222,7 +228,7 @@ test("enroll site, open and log in to internal app, enforce viewer permissions",
   await page.getByRole("button", { name: "创建", exact: true }).click();
   await expect(page.getByText("reader", { exact: true })).toBeVisible();
 
-  const viewerContext = await browser.newContext();
+  const viewerContext = await browser.newContext({ locale: "zh-CN" });
   const viewer = await viewerContext.newPage();
   await viewer.goto(consoleURL);
   await viewer.getByLabel("用户名", { exact: true }).fill("reader");
@@ -235,7 +241,7 @@ test("enroll site, open and log in to internal app, enforce viewer permissions",
     viewer.getByRole("heading", { name: "北京研发环境", exact: true }),
   ).toHaveCount(0);
   await expect(
-    viewer.getByRole("button", { name: "访问权限", exact: true }),
+    viewer.getByRole("link", { name: "成员与权限", exact: true }),
   ).toHaveCount(0);
   // Resource edits retain identity and application-only grants hide siblings.
   const memberRow = page
@@ -248,7 +254,7 @@ test("enroll site, open and log in to internal app, enforce viewer permissions",
   await page.getByLabel("数据面控制台 · 上海数据中心", { exact: true }).check();
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await viewer.getByRole("button", { name: "刷新数据", exact: true }).click();
-  await viewer.getByRole("button", { name: /^应用/ }).click();
+  await navigate(viewer, "应用");
   await expect(
     viewer.getByRole("cell", { name: "数据面控制台", exact: true }),
   ).toBeVisible();
@@ -256,10 +262,10 @@ test("enroll site, open and log in to internal app, enforce viewer permissions",
     viewer.getByRole("cell", { name: "白名单诊断", exact: true }),
   ).toHaveCount(0);
   await expect(
-    viewer.getByRole("button", { name: "审计日志", exact: true }),
+    viewer.getByRole("link", { name: "审计日志", exact: true }),
   ).toHaveCount(0);
 
-  await page.getByRole("button", { name: /^站点/ }).first().click();
+  await navigate(page, "站点");
   const siteCard = page.locator(".site-card").filter({
     has: page.getByRole("heading", { name: "上海数据中心", exact: true }),
   });
@@ -269,7 +275,7 @@ test("enroll site, open and log in to internal app, enforce viewer permissions",
   await expect(
     page.getByRole("heading", { name: "上海生产环境", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: /^应用/ }).first().click();
+  await navigate(page, "应用");
   const editable = page.getByRole("row").filter({
     has: page.getByRole("cell", { name: "数据面控制台", exact: true }),
   });
@@ -290,7 +296,7 @@ test("enroll site, open and log in to internal app, enforce viewer permissions",
     updatedRow.getByRole("button", { name: "检测连接", exact: true }),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: "审计日志", exact: true }).click();
+  await navigate(page, "审计日志");
   await page.getByLabel("事件类型", { exact: true }).fill("service_updated");
   await page.getByRole("button", { name: "查询审计", exact: true }).click();
   await expect(
@@ -301,7 +307,7 @@ test("enroll site, open and log in to internal app, enforce viewer permissions",
     fullPage: true,
   });
 
-  await viewer.getByRole("button", { name: "修改密码", exact: true }).click();
+  await accountAction(viewer, "修改密码");
   await viewer.getByLabel("当前密码", { exact: true }).fill(password);
   await viewer
     .getByLabel("新密码", { exact: true })
@@ -321,7 +327,7 @@ test("enroll site, open and log in to internal app, enforce viewer permissions",
   await expect(
     viewer.getByRole("heading", { name: "上海生产环境", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "访问权限", exact: true }).click();
+  await navigate(page, "成员与权限");
   await memberRow
     .getByRole("button", { name: "重置密码", exact: true })
     .click();
@@ -336,7 +342,7 @@ test("enroll site, open and log in to internal app, enforce viewer permissions",
   ).toBeVisible();
   await viewerContext.close();
 
-  await page.getByRole("button", { name: "概览", exact: true }).click();
+  await navigate(page, "概览");
   await expect(
     page.getByRole("heading", { name: "让每个内网，触手可及。" }),
   ).toBeVisible();

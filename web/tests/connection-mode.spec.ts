@@ -1,3 +1,4 @@
+import { navigate } from "./navigation-helpers";
 import { test, expect } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
@@ -34,7 +35,7 @@ test.beforeAll(async () => {
       publicURL: url,
       accessURL: "http://apps.localhost:30880",
       dataDir: resolve(dir, "data"),
-      storage: process.env.TUNNEL_TEST_STORAGE || "json",
+      storage: process.env.TUNNEL_TEST_STORAGE || "sqlite",
     }),
   );
   server = start(["server", "-c", resolve(dir, "server.json")], {
@@ -108,7 +109,7 @@ test("session pool UI, browser identity isolation and resource mode withdrawal",
   start(["agent", "-c", path], { TUNNEL_AGENT_TOKEN: token });
   await expect.poll(async () => (await api("/sites"))[0].online).toBe(true);
   await page.reload();
-  await page.locator("nav").getByRole("button", { name: /^应用/ }).click();
+  await navigate(page, "应用");
   await page
     .getByRole("row")
     .filter({ hasText: "Identity-bound application" })
@@ -126,7 +127,7 @@ test("session pool UI, browser identity isolation and resource mode withdrawal",
     password,
     serviceIDs: [app.id],
   });
-  const viewerContext = await browser.newContext(),
+  const viewerContext = await browser.newContext({ locale: "zh-CN" }),
     viewer = await viewerContext.newPage();
   await login(viewer, "bound-viewer");
   const ownerLaunch = await api(`/services/${app.id}/launch`, "POST"),

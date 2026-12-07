@@ -203,8 +203,15 @@ func pruneGrantReferences(st *State) {
 		return out
 	}
 	agents := []state.AgentRegistration{}
+	serviceSites := map[string]string{}
+	for _, svc := range st.Services {
+		serviceSites[svc.ID] = svc.SiteID
+	}
 	for _, a := range st.Agents {
 		if sites[a.SiteID] {
+			if a.Enrollment != nil && serviceSites[a.Enrollment.ServiceID] != a.SiteID {
+				a.Enrollment.ServiceID = ""
+			}
 			agents = append(agents, a)
 		}
 	}

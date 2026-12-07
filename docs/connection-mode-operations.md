@@ -14,8 +14,6 @@ API 创建/批量创建可指定 `"connectionMode":"session"`；PATCH 应同时�
 
 ```sh
 GO_BINARY=/absolute/path/to/go node scripts/capacity.mjs \
-  --storage json --output /absolute/new-json-report.json
-GO_BINARY=/absolute/path/to/go node scripts/capacity.mjs \
   --storage sqlite --output /absolute/new-sqlite-report.json
 ```
 

@@ -11,7 +11,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const SchemaVersion = 10
+const SchemaVersion = 12
 const applicationID = 0x54554e4c // TUNL
 
 type sqliteBackend struct {
@@ -110,7 +110,7 @@ func createSQLite(path string, s State) (*sqliteBackend, error) {
 	ok = true
 	return b, nil
 }
-func openSQLite(path string) (backend, State, error) {
+func openSQLite(path string) (*sqliteBackend, State, error) {
 	b, err := connectSQLite(path)
 	if err != nil {
 		return nil, State{}, err

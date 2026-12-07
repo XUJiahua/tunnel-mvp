@@ -1,3 +1,4 @@
+import { navigate } from "./navigation-helpers";
 import { test, expect } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
@@ -34,7 +35,7 @@ test.beforeAll(async () => {
       publicURL: url,
       accessURL: "http://apps.localhost:28880",
       dataDir: resolve(dir, "data"),
-      storage: process.env.TUNNEL_TEST_STORAGE || "json",
+      storage: process.env.TUNNEL_TEST_STORAGE || "sqlite",
     }),
   );
   server = start(["server", "-c", resolve(dir, "server.json")], {
@@ -135,7 +136,7 @@ test("remote policy UI, initial deny, live stream narrowing and local authorizat
   await application.goto(launch.url);
   await expect(application.locator("body")).toContainText("acl_denied");
   await page.reload();
-  await page.getByRole("button", { name: "Agent 实例", exact: true }).click();
+  await navigate(page, "Agent 实例");
   await page.getByRole("button", { name: "编辑收紧策略", exact: true }).click();
   await page
     .getByLabel("远程允许规则 JSON", { exact: true })

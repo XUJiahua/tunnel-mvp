@@ -1,5 +1,7 @@
 # 端到端验收矩阵
 
+> 当前默认验收后端为 SQLite，PostgreSQL 15/18 走独立工作流。JSON 后端与 v0.1.1 数据升级门禁已移除；下文带批次、日期或提交号的记录保留历史事实，不代表当前版本兼容旧 JSON 数据。
+
 记录更新：2026-10-20。最新应用行为基线为 stacked PR #22 `70023e9edba70d751f04682aeca02f85c18ba99d`。#19 历史基线为 commit `9b3d7be9909efa83285969718fde3e0707f92920`、tree `47f8264ec6d5b7c7a16bb7ae22e35a9e02cf7e66`；#20 为 HA 设计/验收文档，#21/#22 改造资源及用户查询。本批收敛文档并增加真实旧版升级门禁，不修改应用行为。
 
 本文件区分历史通过、最新 CI 和本次本地结果。不能把历史测试、交叉编译或设计提案记成新环境/HA 已验收。
@@ -67,11 +69,13 @@ Linux 上执行的协议/进程测试和六平台编译没有验证 macOS/Window
 - 最新 commit 的 [PR CI](https://github.com/XUJiahua/tunnel-mvp/actions/runs/39308731234) 与 [push CI](https://github.com/XUJiahua/tunnel-mvp/actions/runs/39308663203) 均 completed/success；PR CI 的 verify、六个 cross-build、JSON/SQLite 两个 keycloak-e2e 共九项通过。普通 verify 不设置 KEYCLOAK_HOME，真实 Keycloak 由独立任务补验，不能把普通套件的 skip 算作通过。
 - PR #22 描述另记录最终干净提交上 5464 次混合负载零错误；仍是回环明文短测，不替代生产容量。
 
-## 本批新增：真实 v0.1.1 升级门禁
+## 历史记录：v0.1.1 升级门禁（已移除）
+
+当前版本已移除 JSON 后端与旧数据兼容，本节仅记录当时证据；以下脚本、升级门禁和产物要求已退役，不适用于当前交付。
 
 使用官方 v0.1.1 Linux amd64 发布包，archive SHA-256 固定为 `47de51ee874c2dd0f7f9782d1eb02705ca283d680f07ef669f92188576c0d69b`。`scripts/verify-upgrade.sh` 校验下载内容后调用 Python 演练；旧版号及 commit 也校验，不以手写 JSON 夹具冒充旧版升级。
 
-本次本地应用二进制来自 #22 行为基线，Go 1.27.2 / Linux amd64，旧 Server/旧 Agent/新 Server/上游均为真实进程。JSON、SQLite、双向跨后端配对恢复、原 ID/散列/授权、未授权拒绝、旧会话失效、活动目录锁拒绝、升级后真实写入及原目录回退通过；原始无秘密报告见 [升级记录](acceptance/2026-10-20-upgrade-v011.json)。报告中的 dev/none 是 make build 默认版本元数据，并非正式发布包。候选阶段必须对最终整合提交重新构建、注入版本并重跑。
+本次本地应用二进制来自 #22 行为基线，Go 1.27.2 / Linux amd64，旧 Server/旧 Agent/新 Server/上游均为真实进程。JSON、SQLite、双向跨后端配对恢复、原 ID/散列/授权、未授权拒绝、旧会话失效、活动目录锁拒绝、升级后真实写入及原目录回退通过；原始无秘密报告见 [升级记录](acceptance/2026-10-20-upgrade-v011.json)。报告中的 dev/none 是 make build 默认版本元数据，并非正式发布包。这项历史验收不代表当前版本仍支持旧数据升级。
 
 新演练已进入普通 CI 与发布工作流，输出 JSON 报告作为 Actions artifact；六平台包必须包含升级手册、交付基线和复现脚本。本次本地 Chromium 启动遇到 socket Operation not permitted，浏览器回归交由本批远端 CI；不得将本地受限运行记为通过。
 
@@ -85,7 +89,7 @@ Linux 上执行的协议/进程测试和六平台编译没有验证 macOS/Window
 
 新增独立 postgres-storage 工作流，在 PostgreSQL 15/18 服务上强制运行真实数据库 race 测试、完整控制面回归、按浏览器夹具分配独立空库的全部浏览器用例及原生 Keycloak。覆盖双客户端并发/CAS/重建、最后管理员并发保护、SQL 约束/失败回滚、一致性投影与游标、三后端迁移/恢复、固定连接终止及真实 Agent SSE/WS 断流。测试 DSN 缺失在该工作流直接失败，不把本地 skip 计为通过。
 
-首轮数据库/故障专项已在 PostgreSQL 15/18 通过（commit ca8a160）；扩大的最终门禁以本批 PR 的 head CI 为准。JSON/SQLite、真实旧版升级、六平台与原生 Keycloak 原有门禁保留。HA-1 只验证共享存储事务和单活 Server，不能作为双控制面 HA 验收。操作及性能边界见 [PostgreSQL 手册](postgres-operations.md)。
+首轮数据库/故障专项已在 PostgreSQL 15/18 通过（commit ca8a160）；扩大的最终门禁以本批 PR 的 head CI 为准。当前保留 SQLite、PostgreSQL、六平台与原生 Keycloak 门禁。HA-1 只验证共享存储事务和单活 Server，不能作为双控制面 HA 验收。操作及性能边界见 [PostgreSQL 手册](postgres-operations.md)。
 
 ## HA-3：节点所有权与跨节点流
 

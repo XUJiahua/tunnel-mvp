@@ -58,7 +58,7 @@ jobs:
       - run: make build
       - run: pnpm exec playwright install --with-deps chromium
         working-directory: web
-      - name: HA-4 real browser mixed-version rollout and fresh-database recovery
+      - name: HA model upgrade fencing, real browser routing and fresh-database recovery
         working-directory: web
         env:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}

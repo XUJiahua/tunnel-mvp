@@ -1,3 +1,4 @@
+import { navigate } from "./navigation-helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import {
@@ -80,7 +81,7 @@ test.beforeAll(async () => {
       publicURL: url,
       accessURL: "http://apps.localhost:26880",
       dataDir: resolve(dir, "data"),
-      storage: process.env.TUNNEL_TEST_STORAGE || "json",
+      storage: process.env.TUNNEL_TEST_STORAGE || "sqlite",
     }),
   );
   start();
@@ -97,7 +98,7 @@ test("retained audit search, pagination, scoped privacy and restart cursor inval
 }) => {
   await login(page, "admin", password);
   expect(existsSync(resolve(dir, "data/audit.jsonl.2"))).toBe(true);
-  await page.getByRole("button", { name: "审计日志", exact: true }).click();
+  await navigate(page, "审计日志");
   await page.getByLabel("事件类型", { exact: true }).fill("historical_event");
   await page.getByLabel("操作者", { exact: true }).fill("retired-operator");
   await page.getByRole("button", { name: "查询审计", exact: true }).click();
@@ -139,13 +140,11 @@ test("retained audit search, pagination, scoped privacy and restart cursor inval
     data: { roleID: role.id },
   });
   expect(bound.status()).toBe(200);
-  const context = await browser.newContext(),
+  const context = await browser.newContext({ locale: "zh-CN" }),
     auditor = await context.newPage();
   try {
     await login(auditor, "auditor", password);
-    await auditor
-      .getByRole("button", { name: "审计日志", exact: true })
-      .click();
+    await navigate(auditor, "审计日志");
     await auditor
       .getByLabel("事件类型", { exact: true })
       .fill("historical_event");
@@ -185,7 +184,7 @@ test("retained audit search, pagination, scoped privacy and restart cursor inval
       )
     ).status(),
   ).toBe(409);
-  await page.getByRole("button", { name: "审计日志", exact: true }).click();
+  await navigate(page, "审计日志");
   await page.getByLabel("事件类型", { exact: true }).fill("historical_event");
   await page.getByRole("button", { name: "查询审计", exact: true }).click();
   await expect(

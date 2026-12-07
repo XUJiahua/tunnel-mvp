@@ -1,3 +1,4 @@
+import { navigate } from "./navigation-helpers";
 import { test, expect } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
@@ -34,7 +35,7 @@ test.beforeAll(async () => {
       publicURL: url,
       accessURL: "http://apps.localhost:23880",
       dataDir: resolve(dir, "data"),
-      storage: process.env.TUNNEL_TEST_STORAGE || "json",
+      storage: process.env.TUNNEL_TEST_STORAGE || "sqlite",
     }),
   );
   server = start(["server", "-c", resolve(dir, "server.json")], {
@@ -73,7 +74,7 @@ test("organization UI, scoped operator, real Agent access and role withdrawal", 
     await expect(p.locator(".profile")).toContainText(username);
   }
   await login(page, "admin");
-  await page.getByRole("button", { name: "组织与角色", exact: true }).click();
+  await navigate(page, "组织管理");
   for (const name of ["Organization A", "Organization B"]) {
     await page.getByLabel("组织名称", { exact: true }).fill(name);
     await page.getByRole("button", { name: "创建组织", exact: true }).click();
@@ -125,9 +126,9 @@ test("organization UI, scoped operator, real Agent access and role withdrawal", 
     })
     .toBe(true);
   // Remount to load API-created members, then configure the role through UI.
-  await page.getByRole("button", { name: /^应用/ }).click();
-  await page.getByRole("button", { name: "组织与角色", exact: true }).click();
-  await page.getByLabel("角色所属组织", { exact: true }).selectOption(a);
+  await navigate(page, "应用");
+  await navigate(page, "角色与权限");
+  await page.getByLabel("组织范围", { exact: true }).selectOption(a);
   await page.getByLabel("角色名称", { exact: true }).fill("A operator");
   const capabilities = [
     "站点、令牌与 Agent 管理",
@@ -155,25 +156,26 @@ test("organization UI, scoped operator, real Agent access and role withdrawal", 
     page.getByLabel("角色 · operator-a", { exact: true }),
   ).not.toHaveValue("");
   await page.getByLabel("组织范围", { exact: true }).selectOption(a);
-  await page.getByRole("button", { name: /^应用/ }).click();
+  await navigate(page, "应用");
   await expect(
     page.getByRole("cell", { name: "A app", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("cell", { name: "B app", exact: true }),
   ).toHaveCount(0);
-  const context = await browser.newContext(),
+  const context = await browser.newContext({ locale: "zh-CN" }),
     operator = await context.newPage();
   try {
     await login(operator, "operator-a");
     await expect(
-      operator.getByRole("button", { name: "组织与角色", exact: true }),
+      operator.getByRole("link", { name: "角色与权限", exact: true }),
     ).toHaveCount(0);
     await expect(operator.getByLabel("组织范围", { exact: true })).toHaveCount(
       0,
     );
+    await operator.getByRole("button", { name: "成员与授权", exact: true }).click();
     await expect(
-      operator.getByRole("button", { name: "访问权限", exact: true }),
+      operator.getByRole("link", { name: "成员与权限", exact: true }),
     ).toBeVisible();
     for (const path of [
       "/services",
@@ -211,7 +213,7 @@ test("organization UI, scoped operator, real Agent access and role withdrawal", 
         })
       ).ok(),
     ).toBe(false);
-    await operator.getByRole("button", { name: /^应用/ }).click();
+    await navigate(operator, "应用");
     const popup = operator.waitForEvent("popup");
     await operator.getByRole("button", { name: "打开", exact: true }).click();
     const appPage = await popup;
@@ -219,9 +221,7 @@ test("organization UI, scoped operator, real Agent access and role withdrawal", 
       "Organization A application",
     );
     // A scoped manager can create an ordinary account, never assign management roles.
-    await operator
-      .getByRole("button", { name: "访问权限", exact: true })
-      .click();
+    await navigate(operator, "成员与权限");
     await operator
       .getByRole("button", { name: "添加成员", exact: true })
       .click();
@@ -235,7 +235,7 @@ test("organization UI, scoped operator, real Agent access and role withdrawal", 
       users.find((u: { username: string }) => u.username === "created-in-a")
         .organizationID,
     ).toBe(a);
-    await page.getByRole("button", { name: "组织与角色", exact: true }).click();
+    await navigate(page, "角色与权限");
     const row = page
       .getByRole("row")
       .filter({
@@ -253,9 +253,9 @@ test("organization UI, scoped operator, real Agent access and role withdrawal", 
     );
     await login(operator, "operator-a");
     await expect(
-      operator.getByRole("button", { name: "访问权限", exact: true }),
+      operator.getByRole("link", { name: "成员与权限", exact: true }),
     ).toHaveCount(0);
-    await operator.getByRole("button", { name: /^应用/ }).click();
+    await navigate(operator, "应用");
     await expect(
       operator.getByRole("button", { name: "打开", exact: true }),
     ).toBeDisabled();

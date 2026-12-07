@@ -7,7 +7,7 @@ import (
 )
 
 func TestAgentPolicyPersistenceAndV7Upgrade(t *testing.T) {
-	for _, kind := range []string{JSON, SQLite} {
+	for _, kind := range []string{SQLite} {
 		t.Run(kind, func(t *testing.T) {
 			s := agentSample(t)
 			p := EmptyAgentPolicy()
@@ -26,7 +26,7 @@ func TestAgentPolicyPersistenceAndV7Upgrade(t *testing.T) {
 			if _, e := Export(dir, kind, path); e != nil {
 				t.Fatal(e)
 			}
-			for _, target := range []string{JSON, SQLite} {
+			for _, target := range []string{SQLite} {
 				dest := t.TempDir()
 				if _, e := Restore(dest, target, path); e != nil {
 					t.Fatal(e)
@@ -40,10 +40,10 @@ func TestAgentPolicyPersistenceAndV7Upgrade(t *testing.T) {
 	dir := t.TempDir()
 	s := agentSample(t)
 	r := mustOpen(t, dir, SQLite, s)
-	if _, e := r.disk.(*sqliteBackend).db.Exec("ALTER TABLE services DROP COLUMN connection_mode"); e != nil {
+	if _, e := r.disk.db.Exec("ALTER TABLE services DROP COLUMN connection_mode"); e != nil {
 		t.Fatal(e)
 	}
-	if _, e := r.disk.(*sqliteBackend).db.Exec("PRAGMA user_version=7"); e != nil {
+	if _, e := r.disk.db.Exec("PRAGMA user_version=7"); e != nil {
 		t.Fatal(e)
 	}
 	r.Close()
@@ -57,10 +57,10 @@ func TestAgentPolicyPersistenceAndV7Upgrade(t *testing.T) {
 		t.Fatal(e)
 	}
 	dest := t.TempDir()
-	if _, e := Restore(dest, JSON, path); e != nil {
+	if _, e := Restore(dest, SQLite, path); e != nil {
 		t.Fatal(e)
 	}
-	if !reflect.DeepEqual(s, mustOpen(t, dest, JSON, State{}).Snapshot()) {
+	if !reflect.DeepEqual(s, mustOpen(t, dest, SQLite, State{}).Snapshot()) {
 		t.Fatal("policy backup changed state")
 	}
 }

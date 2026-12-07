@@ -131,7 +131,7 @@ func TestPostgresRuntimeFencesRealAgentStreams(t *testing.T) {
 }
 
 // Inspect actual canonical database rows and the credential registry, rather
-// than assuming a PostgreSQL runtime has the local JSON backend's state file.
+// than assuming a PostgreSQL runtime has the local SQLite backend's state file.
 func checkPostgresSecrets(t *testing.T, dsn string, secrets ...string) {
 	t.Helper()
 	db, err := sql.Open("postgres", dsn)

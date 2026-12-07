@@ -10,9 +10,12 @@
 
 ## 文档
 
+- [AI 开发工作流](docs/agent-development-workflow.md)、[开发环境准备](docs/development-environment.md)、[Worktree 预览](docs/worktree-preview.md)：Paseo 命令、隔离环境、cubbber.dev 域名与交付检查。
+
+- [Agent 接入](docs/agent-operations.md#首次接入应用)与[设计](docs/design/agent-onboarding.md)：从应用地址开始，主机名自动命名，部署、验证与恢复接入。
 - [操作手册](docs/operations.md)：升级、资源管理、权限、密码、ACL 重载、监控与备份。
 - [设计说明](docs/design/operations-and-access.md)：授权语义、会话撤销、连接池隔离和兼容性。
-- [存储设计](docs/design/storage.md)与[迁移/备份恢复手册](docs/storage-operations.md)：JSON / SQLite、目录锁与离线维护；[PostgreSQL 操作](docs/postgres-operations.md)提供数据库后端；[HA 配置](docs/ha-operations.md)说明显式集群与内部 mTLS。
+- [存储设计](docs/design/storage.md)与[迁移/备份恢复手册](docs/storage-operations.md)：SQLite、目录锁与离线维护；[PostgreSQL 操作](docs/postgres-operations.md)提供数据库后端；[HA 配置](docs/ha-operations.md)说明显式集群与内部 mTLS。
 - [OIDC 设计](docs/design/oidc.md)与[统一登录/禁用手册](docs/oidc-operations.md)：显式身份绑定、Keycloak 接入和即时撤销边界。
 - [会话生命周期设计](docs/design/session-lifecycle.md)与[设备/退出/恢复手册](docs/session-operations.md)：逐设备撤销、真实 Keycloak/OTP 验证和离线管理员恢复。
 - [用户组/邀请设计](docs/design/groups-invitations.md)与[操作手册](docs/groups-operations.md)：共享授权、一次性链接及设密。
@@ -38,7 +41,7 @@
 
 - [存储查询与目录分页](docs/design/storage-queries.md)及[操作手册](docs/storage-query-operations.md)：登录点查、事务成员索引、权限过滤分页和版本冲突重试。
 
-- [交付基线与后续阶段](docs/release-readiness.md)、[v0.1.1 升级与恢复](docs/upgrade-v0.1.1.md)。
+- [交付基线与后续阶段](docs/release-readiness.md)。
 - [Cloudflare 临时公网模拟](docs/cloudflare-simulation.md)：真实公网 HTTPS/WSS 与单机多进程站点；SSE 和物理内网边界单独记录。
 
 ## 已实现
@@ -56,10 +59,10 @@
 - Agent 侧 CIDR + 端口 + 可选精确主机名白名单；内网 DNS 解析后校验 IP，并直接连接该 IP。
 - HTTPS Origin 证书与 SNI 校验，系统 CA 信任；不提供跳过证书校验的开关。
 - 退出、改密、删除、收回授权及会话到期主动关闭受影响的 WebSocket / SSE / HTTP 请求。
-- 登录设备列表、逐会话撤销、离线管理员恢复；OIDC back-channel/RP 退出及可选 acr/amr 策略，真实 Keycloak + OTP 双后端端到端测试。
+- 登录设备列表、逐会话撤销、离线管理员恢复；OIDC back-channel/RP 退出及可选 acr/amr 策略，真实 Keycloak + OTP SQLite 端到端测试。
 - Agent `--watch-config` 校验后自动重载本地 ACL，通过重连撤销旧连接。
 - 按应用隔离的 HTTP 连接池、可配置业务健康检查、持久化历史与图表、状态快照、Prometheus 指标与告警配置示例。
-- JSON（默认）/ SQLite / PostgreSQL（可选集群）状态存储、数据目录进程锁、离线迁移和带校验和的跨后端备份恢复。
+- SQLite（默认）/ PostgreSQL（可选集群）状态存储、数据目录进程锁、离线迁移和带校验和的跨后端备份恢复。
 - 用户组授权并集、一次性成员邀请、多管理员及最后恢复管理员保护。
 - JSONL 审计日志、大小轮转、全部保留文件索引及分页；密码 bcrypt、Agent 令牌 SHA-256 存储。
 - Docker 多阶段构建、Compose、GitHub Actions 构建与测试。
@@ -91,7 +94,7 @@ flowchart TB
 | macOS | amd64 / arm64 | `tunnel_0.1.1_darwin_<架构>.tar.gz` |
 | Windows | amd64 / arm64 | `tunnel_0.1.1_windows_<架构>.zip` |
 
-压缩包包含二进制、README、更新说明与 `examples/`，前端已嵌入二进制；后续构建的压缩包也包含完整 docs 操作/设计手册。Linux / macOS 解压后运行 `./tunnel version`，Windows 运行 `.\tunnel.exe version`。Apple Silicon 选择 `darwin_arm64`，Intel Mac 选择 `darwin_amd64`。macOS 产物暂未签名和公证。
+压缩包包含二进制、README、更新说明与 `examples/`，前端已嵌入二进制；后续构建的压缩包也包含完整 docs 操作/设计手册和 `agent-downloads/` 六平台 Agent 下载目录。部署控制面时保留该目录在程序旁，接入向导即可按目标机器选择平台。Linux / macOS 解压后运行 `./tunnel version`，Windows 运行 `.\tunnel.exe version`。Apple Silicon 选择 `darwin_arm64`，Intel Mac 选择 `darwin_amd64`。macOS 产物暂未签名和公证。
 
 下载同一 Release 中的 `checksums.txt`，验证压缩包：
 
@@ -108,7 +111,7 @@ Windows 可用 `Get-FileHash .\tunnel_0.1.1_windows_amd64.zip -Algorithm SHA256`
 
 ## 本地启动
 
-构建需要 Go **1.27+**、Node.js **24+** 和 pnpm **12.14.0**（版本固定在 `web/package.json`）。可通过 `corepack enable` 启用 pnpm。运行产物只需要操作系统的 CA / DNS 环境。
+构建需要 Go **1.27.2+**、Node.js **24+** 和 pnpm **12.14.0**（版本固定在 `web/package.json`）。可通过 `corepack enable` 启用 pnpm。运行产物只需要操作系统的 CA / DNS 环境。
 
 ```bash
 git clone https://github.com/XUJiahua/tunnel-mvp.git
@@ -116,7 +119,7 @@ cd tunnel-mvp
 make build
 
 # 首次启动创建 admin，密码要求 12–72 字节。
-# 后续启动读取 data/state.json，不会用此变量重置已有密码。
+# 后续启动读取 data/state.db，不会用此变量重置已有密码。
 read -rs TUNNEL_ADMIN_PASSWORD
 export TUNNEL_ADMIN_PASSWORD
 ./bin/tunnel server --config examples/server.json
@@ -124,19 +127,24 @@ export TUNNEL_ADMIN_PASSWORD
 
 打开 <http://localhost:8080>，使用 `admin` 和刚设置的密码登录。
 
-1. 点击“接入新站点”，保存站点 ID 和仅展示一次的 Agent 令牌。
-2. 在一个新终端中，根据接入弹窗或 `examples/agent.json` 创建 `agent.local.json`，替换 `siteID`，调整目标白名单。
-3. 运行一个本地测试 Web 服务，例如 `python3 -m http.server 3000 --bind 127.0.0.1`。
-4. 在 Agent 终端运行：
+1. 在一个新终端启动测试 Web 服务：`python3 -m http.server 3000 --bind 127.0.0.1`。
+2. 点击“接入应用”，填写 `http://127.0.0.1:3000`，选择部署方式并确认访问范围；IP 地址自动生成规则，域名按向导填写应用服务器 IP，不必手写 CIDR 或提前命名。
+3. 下载生成的 `agent.local.json` 放到当前目录，并在 Agent 终端安全输入本次设备令牌：
 
 ```bash
 read -rs TUNNEL_AGENT_TOKEN
 export TUNNEL_AGENT_TOKEN
-./bin/tunnel agent --config agent.local.json
+./bin/tunnel agent --config agent.local.json --watch-config
 ```
 
-5. 在控制台添加应用，选择刚创建的站点，目标填 `http://127.0.0.1:3000`。
-6. 点击“检测连接”，再点击“打开”。浏览器会访问 `http://<应用ID>.apps.localhost:8080/`。
+4. 向导检测到设备上线后，默认显示运行主机名；继续检测应用并完成接入，按需修改名称。
+5. 点击“打开应用”。浏览器会访问 `http://<应用ID>.apps.localhost:8080/`。关闭或刷新后，可从站点卡片继续接入；遗失令牌时只重新生成该设备凭据。
+
+控制台支持简体中文、繁体中文、英语和日语。首次按浏览器语言选择，之后记住手动选择；登录页、控制台与弹窗均可切换。切换保留当前页面、未提交表单和接入进度，日期与数字按所选语言显示。应用及站点名称、技术日志和原始诊断保持原值。
+
+工作空间采用可折叠的两级导航：接入与应用、成员与授权、监控与审计；全局管理员另有全局管理。多个大类可同时展开，当前页面在刷新和前进后退时自动展开所属组。我的登录设备和账户操作固定在底部，批量操作从应用页进入。组织与角色分别管理，个人、组织和全局页面明确显示操作范围。桌面可收起为图标栏，手机使用模态抽屉。
+
+控制台 URL 保留当前页面、组织和目录筛选，可刷新、分享或使用浏览器前进后退。批量应用的未提交输入按用户和组织保留在当前页面内存中，切换页面可继续填写；刷新、关闭或退出登录会先提醒。提交成功、明确清空草稿或退出登录后清除，不写入浏览器持久存储。
 
 现代 Chromium 浏览器会将 `*.localhost` 解析到回环地址。若你的浏览器 / 操作系统不支持，请在 hosts 文件中添加具体的 `<应用ID>.apps.localhost`，或使用自己配置的通配 DNS。`curl` 可用 `--resolve '<应用ID>.apps.localhost:8080:127.0.0.1'` 指定解析。
 
@@ -288,18 +296,18 @@ Compose 默认只将 Go 的 8080 绑定到公网机器的回环地址，由宿�
 
 | 文件 | 内容 |
 | --- | --- |
-| `state.json` / `state.db` | JSON / SQLite 后端的用户、bcrypt 密码散列、站点、Agent 令牌散列、应用与权限 |
+| `state.db` | SQLite 后端的用户、bcrypt 密码散列、站点、Agent 令牌散列、应用与权限 |
 | `audit.jsonl` 及轮转文件 | 登录、资源 / 权限操作、Agent 连接、应用访问与探测事件 |
 | `monitor.db` | 健康历史与可重建的审计索引；与授权状态分开配对备份 |
 
-默认 JSON 使用临时文件落盘后原子替换；可显式选择 SQLite，以事务与外键保存配置。新文件权限 0600、默认新建目录 0700。目录锁阻止两个新版本进程并发使用同一数据目录。审计记录用户和资源 ID，不保存令牌、Cookie、请求体或查询参数。备份整个数据目录；审计默认每 20 MiB 轮转、保留 5 份，可配置；控制台索引全部保留审计文件并提供过滤与分页。已被轮转删除的历史需使用事先归档或外部日志系统查询。
+默认 SQLite 以事务与外键保存配置，无需安装数据库服务。新文件权限 0600、默认新建目录 0700。目录锁阻止两个新版本进程并发使用同一数据目录。审计记录用户和资源 ID，不保存令牌、Cookie、请求体或查询参数。备份整个数据目录；审计默认每 20 MiB 轮转、保留 5 份，可配置；控制台索引全部保留审计文件并提供过滤与分页。已被轮转删除的历史需使用事先归档或外部日志系统查询。
 
-切换后端前先停止 Server，执行 `tunnel storage migrate --data-dir data`，再设置 `storage: sqlite`。`storage export/validate/restore` 支持两后端之间的可移植备份。迁移保留原 JSON，拒绝覆盖已有 SQLite；细节见存储手册。
+SQLite 与 PostgreSQL 均支持带校验和的 JSON 格式可移植备份。切换到 PostgreSQL 可使用 `storage migrate --from sqlite --to postgres`，或停机导出后恢复到新的数据库；细节见[存储手册](docs/storage-operations.md)与[PostgreSQL 手册](docs/postgres-operations.md)。
 
 **当前版本边界：**
 
-- JSON/SQLite 保持单控制面；PostgreSQL 可显式启用集群与 mTLS 跨节点路由，每节点使用独立数据目录。HA-4 已提供共享监控/审计、节点排空及滚动升级/新库配对恢复验收，见 [HA 手册](docs/ha-operations.md)与[容器部署演练](docs/ha-deployment-lab.md)。不要使用多主机共享文件系统或共享同一数据目录。
-- JSON/SQLite 的用户访问会话与短期票据在内存中，重启后重新登录；PostgreSQL 共享认证保留正常重启前的未到期会话，portable restore 要求重新登录。
+- SQLite 保持单控制面；PostgreSQL 可显式启用集群与 mTLS 跨节点路由，每节点使用独立数据目录。HA-4 已提供共享监控/审计、节点排空及滚动升级/新库配对恢复验收，见 [HA 手册](docs/ha-operations.md)与[容器部署演练](docs/ha-deployment-lab.md)。不要使用多主机共享文件系统或共享同一数据目录。
+- SQLite 的用户访问会话与短期票据在内存中，重启后重新登录；PostgreSQL 共享认证保留正常重启前的未到期会话，portable restore 要求重新登录。
 - 授权在每个 HTTP 请求及 WebSocket Upgrade 时检查；退出、密码变更、授权收回或到期主动关闭受影响的请求。删除站点 / 轮换令牌会关闭整个站点隧道。
 - 已支持成员授权编辑、自助改密和管理员重置成员密码；支持显式 OIDC 绑定与账号禁用；已支持离线管理员恢复、OIDC back-channel/RP 退出和可选 acr/amr 策略；支持用户组与一次性成员邀请；已支持组织隔离、自定义管理角色和有界委派；单成员仍只属于一个组织，尚无组织级 IdP。
 - 目标登记由全局管理员或具有组织应用管理能力的成员执行；普通访问成员不能提交任意目标地址。通过新增应用可动态访问 Agent 白名单内的新目标。
@@ -311,7 +319,7 @@ Compose 默认只将 Go 的 8080 绑定到公网机器的回环地址，由宿�
 
 ```bash
 make build  # pnpm install --frozen-lockfile → Next.js 静态导出 → 复制到 embed 目录 → 编译 Go
-make test   # Go race / vet、双后端控制面、TypeScript、发布标签保护检查
+make test   # Go race / vet、SQLite 控制面、TypeScript、发布标签保护检查
 
 # 可选浏览器验收（先完成 make build）
 cd web
@@ -329,7 +337,7 @@ Go 集成测试使用真正的 Agent、WebSocket 隧道与本地 HTTP / HTTPS �
 cmd/tunnel/           server / agent 命令入口
 internal/agent/       ACL、DNS、远程 Dial 与自动重连
 internal/control/     HTTP API、认证授权、隧道、应用代理
-internal/state/       Repository、JSON/SQLite/PostgreSQL、目录锁、迁移与备份恢复
+internal/state/       Repository、SQLite/PostgreSQL、目录锁、迁移与备份恢复
 internal/config/      JSON 配置
 internal/web/         go:embed 前端资源
 web/                  Next.js App Router 控制台源码

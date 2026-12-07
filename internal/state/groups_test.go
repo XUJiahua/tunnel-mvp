@@ -17,7 +17,7 @@ func grouped(t *testing.T) State {
 	return s
 }
 func TestGroupsInvitationsPersistenceAndRestore(t *testing.T) {
-	for _, kind := range []string{JSON, SQLite} {
+	for _, kind := range []string{SQLite} {
 		t.Run(kind, func(t *testing.T) {
 			initial := grouped(t)
 			dir := t.TempDir()
@@ -32,7 +32,7 @@ func TestGroupsInvitationsPersistenceAndRestore(t *testing.T) {
 			if _, err := Export(dir, kind, backup); err != nil {
 				t.Fatal(err)
 			}
-			for _, target := range []string{JSON, SQLite} {
+			for _, target := range []string{SQLite} {
 				dest := t.TempDir()
 				if _, err := Restore(dest, target, backup); err != nil {
 					t.Fatal(err)
@@ -80,7 +80,7 @@ func TestSQLiteV2GroupUpgradeAndRollback(t *testing.T) {
 			dir := t.TempDir()
 			initial := sample(t)
 			s := mustOpen(t, dir, SQLite, initial)
-			db := s.disk.(*sqliteBackend).db
+			db := s.disk.db
 			for _, sql := range []string{"ALTER TABLE services DROP COLUMN connection_mode", "DROP TABLE agents", "ALTER TABLE sites DROP COLUMN legacy_disabled", "ALTER TABLE services DROP COLUMN health_path", "ALTER TABLE services DROP COLUMN health_method", "ALTER TABLE services DROP COLUMN health_expected_status", "DROP INDEX IF EXISTS services_custom_domain", "ALTER TABLE services DROP COLUMN custom_domain", "DROP TABLE roles", "DROP TABLE organizations", "ALTER TABLE users DROP COLUMN organization_id", "ALTER TABLE users DROP COLUMN role_id", "ALTER TABLE sites DROP COLUMN organization_id", "ALTER TABLE services DROP COLUMN organization_id", "DROP TABLE groups", "DROP TABLE invites", "PRAGMA user_version=2"} {
 				if _, err := db.Exec(sql); err != nil {
 					t.Fatal(err)
@@ -123,7 +123,7 @@ func TestSQLiteV2GroupUpgradeAndRollback(t *testing.T) {
 func TestGroupPayloadMismatchRejected(t *testing.T) {
 	dir := t.TempDir()
 	s := mustOpen(t, dir, SQLite, grouped(t))
-	db := s.disk.(*sqliteBackend).db
+	db := s.disk.db
 	if _, err := db.Exec(`UPDATE groups SET payload='{"id":"wrong","name":"wrong","memberIDs":[],"siteIDs":[],"serviceIDs":[]}'`); err != nil {
 		t.Fatal(err)
 	}

@@ -5,6 +5,7 @@ before:
   hooks:
     # Build the real Next.js static export before every Go cross compilation.
     - make frontend
+    - python3 scripts/agent-artifacts.py prepare --directory bin/agent-downloads
 
 builds:
   - id: tunnel
@@ -23,6 +24,9 @@ builds:
       - -trimpath
     ldflags:
       - -s -w -X main.version={{ .Version }} -X main.commit={{ .Commit }} -X main.date={{ .Date }}
+    hooks:
+      post:
+        - python3 scripts/agent-artifacts.py record --directory bin/agent-downloads --binary "{{ .Path }}" --target "{{ .Target }}" --version "{{ .Version }}"
     mod_timestamp: '{{ .CommitTimestamp }}'
 
 archives:
@@ -41,9 +45,10 @@ archives:
       - CHANGELOG.md
       - examples/**
       - docs/**
-      - scripts/verify-upgrade.py
-      - scripts/verify-upgrade.sh
       - scripts/create-cluster-pki.sh
+      - src: bin/agent-downloads/*
+        dst: agent-downloads
+        strip_parent: true
 
 checksum:
   name_template: checksums.txt

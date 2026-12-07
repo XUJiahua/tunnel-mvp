@@ -1,3 +1,4 @@
+import { navigate } from "./navigation-helpers";
 import { test, expect } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
@@ -34,7 +35,7 @@ test.beforeAll(async () => {
       publicURL: url,
       accessURL: "http://apps.localhost:21880",
       dataDir: resolve(dir, "data"),
-      storage: process.env.TUNNEL_TEST_STORAGE || "json",
+      storage: process.env.TUNNEL_TEST_STORAGE || "sqlite",
     }),
   );
   server = start(["server", "-c", resolve(dir, "server.json")], {
@@ -109,7 +110,7 @@ test("one-time invitation joins group, application boundary and live group revoc
     })
     .toBe(true);
   await page.reload();
-  await page.getByRole("button", { name: "用户组与邀请", exact: true }).click();
+  await navigate(page, "用户组与邀请");
   await page.getByRole("button", { name: "创建用户组", exact: true }).click();
   await page.getByLabel("用户组名称").fill("Operators");
   await page.getByLabel("Group App · group site", { exact: true }).check();
@@ -121,7 +122,7 @@ test("one-time invitation joins group, application boundary and live group revoc
   await page.getByRole("button", { name: "保存", exact: true }).click();
   const link = await page.locator(".invite-link").textContent();
   expect(link).toContain("#invite=");
-  const context = await browser.newContext();
+  const context = await browser.newContext({ locale: "zh-CN" });
   const member = await context.newPage();
   try {
     await member.goto(link!);
@@ -151,13 +152,11 @@ test("one-time invitation joins group, application boundary and live group revoc
     // Reopening the consumed link in the same document must also be rejected.
     await member.goto(link!);
     await expect(member.locator(".form-error")).toContainText(
-      "invitation invalid or expired",
+      "邀请无效或已过期。",
     );
     await member.getByRole("button", { name: "返回登录", exact: true }).click();
     await page.reload();
-    await page
-      .getByRole("button", { name: "用户组与邀请", exact: true })
-      .click();
+    await navigate(page, "用户组与邀请");
     const row = page
       .getByRole("row")
       .filter({ has: page.getByText("Operators", { exact: true }) });

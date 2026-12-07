@@ -1,3 +1,4 @@
+import { navigate } from "./navigation-helpers";
 import { test, expect, type Page } from "@playwright/test";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
@@ -51,7 +52,7 @@ test.beforeAll(async () => {
       publicURL: url,
       accessURL: "http://apps.localhost:20880",
       dataDir: resolve(dir, "data"),
-      storage: process.env.TUNNEL_TEST_STORAGE || "json",
+      storage: process.env.TUNNEL_TEST_STORAGE || "sqlite",
     }),
   );
   start();
@@ -71,15 +72,14 @@ test("device ownership, per-session admin revoke and offline administrator recov
     data: { username: "member", password },
   });
   expect(created.status()).toBe(201);
-  const firstContext = await browser.newContext(),
-    secondContext = await browser.newContext();
+  const firstContext = await browser.newContext({ locale: "zh-CN" }),
+    secondContext = await browser.newContext({ locale: "zh-CN" });
   const first = await firstContext.newPage(),
     second = await secondContext.newPage();
   try {
     await login(first, "member", password);
     await login(second, "member", password);
-    await page.getByRole("button", { name: "登录设备", exact: true }).click();
-    await page.getByLabel("会话范围").selectOption("all");
+    await navigate(page, "成员会话");
     const rows = page
       .getByRole("row")
       .filter({ has: page.getByText("member", { exact: true }) });
@@ -89,7 +89,7 @@ test("device ownership, per-session admin revoke and offline administrator recov
     await expect(rows).toHaveCount(1);
     expect((await second.request.get(url + "/api/me")).status()).toBe(401);
     expect((await first.request.get(url + "/api/me")).status()).toBe(200);
-    await first.getByRole("button", { name: "登录设备", exact: true }).click();
+    await navigate(first, "我的登录设备");
     await expect(first.getByLabel("会话范围")).toHaveCount(0);
     first.once("dialog", (dialog) => dialog.accept());
     await first.getByRole("button", { name: "撤销会话" }).click();

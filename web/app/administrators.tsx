@@ -1,4 +1,5 @@
 "use client";
+import { useI18n, type Message } from "./i18n/provider";
 import { FormEvent, useState } from "react";
 import { api } from "./api";
 type Member = {
@@ -18,9 +19,10 @@ export function AdministratorsPanel({
   onChanged: () => void;
   onExpired: () => void;
 }) {
+  const { t } = useI18n();
   const [secret, setSecret] = useState("");
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [error, setError] = useState<Message>("");
+  const [notice, setNotice] = useState<Message>("");
   const [busy, setBusy] = useState(false);
   async function mutate(
     path: string,
@@ -61,7 +63,7 @@ export function AdministratorsPanel({
   function action(member: Member, action: string) {
     if (
       !window.confirm(
-        `确定对「${member.username}」执行${({ promote: "提升为全局管理员", demote: "降为成员", disable: "停用", enable: "启用", delete: "删除" } as Record<string, string>)[action]}？该账号全部旧会话会立即退出。`,
+        t("确定对「{value1}」执行{value2}？该账号全部旧会话会立即退出。", { value1: member.username, value2: ({ promote: t("提升为全局管理员"), demote: t("降为成员"), disable: t("停用"), enable: t("启用"), delete: t("删除") } as Record<string, string>)[action] }),
       )
     )
       return;
@@ -72,12 +74,11 @@ export function AdministratorsPanel({
     );
   }
   return (
-    <>
-      <p className="permission-note">
-        全局管理员拥有全部站点和成员的管理与访问权限。系统始终保留至少一个启用的本地密码管理员；请为每位管理员创建独立账号。
-      </p>
+    <div className="panel-stack">
+      <section className="section-stack" aria-label={t("管理员身份验证")}>
+      <p className="permission-note">{t("全局管理员拥有全部站点和成员的管理与访问权限。系统始终保留至少一个启用的本地密码管理员；请为每位管理员创建独立账号。")}</p>
       <label className="field">
-        <span>当前管理员密码</span>
+        <span>{t("当前管理员密码")}</span>
         <input
           type="password"
           autoComplete="current-password"
@@ -87,18 +88,20 @@ export function AdministratorsPanel({
       </label>
       {error && (
         <p className="form-error" role="alert">
-          {error}
+          {t(error)}
         </p>
       )}
-      {notice && <p role="status">{notice}</p>}
-      <form onSubmit={create} className="group-form">
-        <h3>新增管理员</h3>
+      {notice && <p role="status">{t(notice)}</p>}
+      </section>
+      <section className="section-stack" aria-label={t("管理员管理")}>
+      <form onSubmit={create} className="form-stack">
+        <h3>{t("新增管理员")}</h3>
         <label className="field">
-          <span>新管理员用户名</span>
+          <span>{t("新管理员用户名")}</span>
           <input name="username" required maxLength={100} autoComplete="off" />
         </label>
         <label className="field">
-          <span>新管理员初始密码</span>
+          <span>{t("新管理员初始密码")}</span>
           <input
             type="password"
             name="password"
@@ -108,17 +111,15 @@ export function AdministratorsPanel({
             autoComplete="new-password"
           />
         </label>
-        <button className="primary" disabled={busy || !secret}>
-          创建管理员
-        </button>
+        <div className="form-actions"><button className="primary" disabled={busy || !secret}>{t("创建管理员")}</button></div>
       </form>
       <div className="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>账号</th>
-              <th>身份与状态</th>
-              <th>操作</th>
+              <th>{t("账号")}</th>
+              <th>{t("身份与状态")}</th>
+              <th>{t("操作")}</th>
             </tr>
           </thead>
           <tbody>
@@ -126,11 +127,11 @@ export function AdministratorsPanel({
               <tr key={m.id}>
                 <td>{m.username}</td>
                 <td>
-                  {m.role === "admin" ? "全局管理员" : "成员"}
-                  {m.disabled ? " · 已停用" : ""}
+                  {m.role === "admin" ? t("全局管理员") : t("成员")}
+                  {m.disabled ? t(" · 已停用") : ""}
                 </td>
                 <td>
-                  {m.role === "admin" ? (
+                  <div className="table-actions">{m.role === "admin" ? (
                     <>
                       <button
                         className="subtle"
@@ -139,22 +140,18 @@ export function AdministratorsPanel({
                           action(m, m.disabled ? "enable" : "disable")
                         }
                       >
-                        {m.disabled ? "启用管理员" : "停用管理员"}
+                        {m.disabled ? t("启用管理员") : t("停用管理员")}
                       </button>
                       <button
                         className="subtle danger"
                         disabled={busy || !secret}
                         onClick={() => action(m, "demote")}
-                      >
-                        降为成员
-                      </button>
+                      >{t("降为成员")}</button>
                       <button
                         className="subtle danger"
                         disabled={busy || !secret}
                         onClick={() => action(m, "delete")}
-                      >
-                        删除管理员
-                      </button>
+                      >{t("删除管理员")}</button>
                     </>
                   ) : (
                     !m.organizationID &&
@@ -164,17 +161,16 @@ export function AdministratorsPanel({
                         className="subtle"
                         disabled={busy || !secret}
                         onClick={() => action(m, "promote")}
-                      >
-                        提升为管理员
-                      </button>
+                      >{t("提升为管理员")}</button>
                     )
-                  )}
+                  )}</div>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-    </>
+      </section>
+    </div>
   );
 }

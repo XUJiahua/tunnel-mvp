@@ -1,6 +1,6 @@
 # 会话设备、身份退出与管理员恢复
 
-控制面仍为单实例。JSON/SQLite 的会话与退出重放窗口在内存；PostgreSQL 使用 [HA-2 共享认证](shared-authentication.md)，事务撤销与授权租约保证跨客户端一致性。
+控制面仍为单实例。SQLite 的会话与退出重放窗口在内存；PostgreSQL 使用 [HA-2 共享认证](shared-authentication.md)，事务撤销与授权租约保证跨客户端一致性。
 
 ## 会话模型和权限
 
@@ -42,14 +42,14 @@ OIDC 会话可显式调用 `POST /api/logout/identity`。先撤销当前 tunnel 
 
 `storage reset-admin-password --username ...` 只重置已存在的 admin，密码从 `TUNNEL_RECOVERY_PASSWORD` 获取，限 12–72 字节。不接受命令行/配置文件密码，不创建账号，不提升成员角色，不修改资源或授权。恢复沿用数据目录独占锁，Server 未停止时拒绝执行。不存在的状态/管理员、损坏数据及非法密码仍拒绝。物理运维权限等价于对该目录的管理权限，不能用此工具恢复不可信备份。
 
-恢复成功后须启动 Server 并用新密码登录，旧密码失败；已有进程不能与离线修改并行。离线改密与配置变更同事务撤销该管理员的旧会话；JSON/SQLite 重启也会清空内存会话。该操作与其他离线存储命令一样不依赖在线审计进程，执行结果输出不含凭据。
+恢复成功后须启动 Server 并用新密码登录，旧密码失败；已有进程不能与离线修改并行。离线改密与配置变更同事务撤销该管理员的旧会话；SQLite 重启也会清空内存会话。该操作与其他离线存储命令一样不依赖在线审计进程，执行结果输出不含凭据。
 
 ## 验证
 
-- 双后端 Go race 覆盖设备所有权、管理员逐会话撤销、自己退出、其他设备保留、真实 Agent 的 WS/SSE 关闭，以及恢复锁/引用保持。
+- SQLite Go race 覆盖设备所有权、管理员逐会话撤销、自己退出、其他设备保留、真实 Agent 的 WS/SSE 关闭，以及恢复锁/引用保持。
 - 签名协议测试覆盖退出令牌签名/Issuer/Audience/iat/exp/jti/events/nonce、sid/sub 范围、重放和回调并发；MFA 声明拒绝降级。
 - Playwright 从控制台完成设备撤销和停机 CLI 恢复，并重新登录验收。
-- 独立 Keycloak 26.8.0 + Java 21 进程完成真实 OTP 注册、密码 + OTP 二次登录、单应用授权、Agent 访问、IdP 管理员注销、RP 主动退出，以及 HTTP/WS/SSE 立即撤销；JSON 与 SQLite 各跑一遍。无需 Docker。
+- 独立 Keycloak 26.8.0 + Java 21 进程完成真实 OTP 注册、密码 + OTP 二次登录、单应用授权、Agent 访问、IdP 管理员注销、RP 主动退出，以及 HTTP/WS/SSE 立即撤销；SQLite 执行，PostgreSQL 由独立工作流覆盖。无需 Docker。
 
 参考：[OIDC Back-Channel Logout 1.0](https://openid.net/specs/openid-connect-backchannel-1_0.html)、[Keycloak 管理指南](https://www.keycloak.org/docs/26.8.0/server_admin/)。
 

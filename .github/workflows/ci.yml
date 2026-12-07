@@ -26,26 +26,29 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: make build
+      - name: Verify development infrastructure
+        run: python3 scripts/dev.py verify --profile infrastructure
       - run: pnpm exec playwright install --with-deps chromium
         working-directory: web
+      - name: Verify isolated preview lifecycle and real browser revocation
+        env:
+          TUNNEL_PREVIEW_HOME: ${{ runner.temp }}/tunnel-worktree-preview
+        run: |
+          trap 'python3 scripts/preview.py destroy --if-exists' EXIT
+          python3 scripts/preview.py up --local --slot 0
+          python3 scripts/preview.py smoke
+          python3 scripts/preview.py stop
+          python3 scripts/preview.py up
+          python3 scripts/preview.py smoke
+          python3 scripts/preview.py refresh
+          python3 scripts/preview.py smoke
       - name: Verify directory conflict recovery before the full regression
         working-directory: web
         run: |
           pnpm exec playwright test tests/directory.spec.ts
-          TUNNEL_TEST_STORAGE=sqlite pnpm exec playwright test tests/directory.spec.ts
       - run: make test
-      - name: Verify published v0.1.1 upgrade and rollback
-        run: bash scripts/verify-upgrade.sh bin/tunnel "$RUNNER_TEMP/tunnel-upgrade"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: upgrade-v0.1.1-report
-          path: ${{ runner.temp }}/tunnel-upgrade/report.json
       - run: pnpm run test:e2e
         working-directory: web
-      - run: pnpm run test:e2e
-        working-directory: web
-        env:
-          TUNNEL_TEST_STORAGE: sqlite
       - name: Validate GoReleaser configuration
         uses: goreleaser/goreleaser-action@v7
         with:
@@ -84,7 +87,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        storage: [json, sqlite]
+        storage: [sqlite]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -172,12 +175,6 @@ jobs:
           NEXT_TELEMETRY_DISABLED: '1'
       - name: Verify matrix, checksums, complete archives and operations content
         run: python3 scripts/verify-release.py dist --version "${CANDIDATE_TAG#v}"
-      - name: Exercise actual packaged candidate with published v0.1.1
-        run: |
-          mkdir "$RUNNER_TEMP/candidate-extracted"
-          tar -xzf "dist/tunnel_${CANDIDATE_TAG#v}_linux_amd64.tar.gz" -C "$RUNNER_TEMP/candidate-extracted" tunnel
-          bash scripts/verify-upgrade.sh "$RUNNER_TEMP/candidate-extracted/tunnel" "$RUNNER_TEMP/candidate-upgrade"
-          cp "$RUNNER_TEMP/candidate-upgrade/report.json" dist/upgrade-v0.1.1-report.json
       - uses: actions/upload-artifact@v4
         with:
           name: single-instance-candidate-${{ github.event.pull_request.head.sha }}
@@ -187,4 +184,3 @@ jobs:
             dist/*.tar.gz
             dist/*.zip
             dist/checksums.txt
-            dist/upgrade-v0.1.1-report.json

@@ -312,7 +312,7 @@ func TestPostgresRuntimeLeaseAndRecovery(t *testing.T) {
 		t.Fatal("graceful close left crash latch", e)
 	}
 	_ = p.Close()
-	if _, e = Open(dir, JSON, nil); e == nil {
+	if _, e = Open(dir, SQLite, nil); e == nil {
 		t.Fatal("local backend adopted PostgreSQL directory")
 	}
 	other := testpostgres.Database(t)
@@ -322,7 +322,7 @@ func TestPostgresRuntimeLeaseAndRecovery(t *testing.T) {
 	}
 }
 func TestPostgresMigrationAndPortableRestore(t *testing.T) {
-	for _, kind := range []string{JSON, SQLite} {
+	for _, kind := range []string{SQLite} {
 		t.Run(kind, func(t *testing.T) {
 			ctx := context.Background()
 			initial := organizationSample(t)
@@ -332,6 +332,21 @@ func TestPostgresMigrationAndPortableRestore(t *testing.T) {
 			source := t.TempDir()
 			local := mustOpen(t, source, kind, initial)
 			_ = local.Close()
+			localBackup := filepath.Join(t.TempDir(), "sqlite.backup.json")
+			if _, err := Export(source, SQLite, localBackup); err != nil {
+				t.Fatal(err)
+			}
+			portableDSN := testpostgres.Database(t)
+			if _, err := RestorePostgres(ctx, t.TempDir(), portableDSN, localBackup); err != nil {
+				t.Fatal(err)
+			}
+			portable := mustPostgres(t, portableDSN, State{})
+			portableWant := Clone(initial)
+			portableWant.Invites = nil
+			if !reflect.DeepEqual(snapshotPostgres(t, portable).State, portableWant) {
+				t.Fatal("SQLite portable backup changed during PostgreSQL restore")
+			}
+			_ = portable.Close()
 			name, _ := Filename(kind)
 			original, e := os.ReadFile(filepath.Join(source, name))
 			if e != nil {
@@ -371,7 +386,7 @@ func TestPostgresMigrationAndPortableRestore(t *testing.T) {
 			if !reflect.DeepEqual(snapshotPostgres(t, got).State, want) {
 				t.Fatal("PG restore differs")
 			}
-			for _, target := range []string{JSON, SQLite} {
+			for _, target := range []string{SQLite} {
 				dest := t.TempDir()
 				if _, e = Restore(dest, target, backup); e != nil {
 					t.Fatal(e)

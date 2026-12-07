@@ -168,12 +168,14 @@ func (c *clusterRuntime) heartbeat(ctx context.Context) {
 		return
 	}
 	valid := map[string]uint64{}
+	revisions := map[string]uint64{}
 	for _, route := range snapshot.Routes {
 		valid[route.Agent.Key] = route.Agent.Generation
+		revisions[route.Agent.Key] = route.Agent.SetupRevision
 	}
 	c.server.tunnelMu.Lock()
 	for key, agent := range captured {
-		if c.server.connections[key] == agent && valid[key] != agent.generation {
+		if c.server.connections[key] == agent && (valid[key] != agent.generation || revisions[key] != agent.setupRevision) {
 			agent.closing.Store(true)
 			agent.cancel()
 		}

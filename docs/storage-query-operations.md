@@ -1,6 +1,6 @@
 # 管理目录分页与索引操作
 
-不需要新增配置。现有 JSON/SQLite 数据目录、schema/backup v10 和旧备份恢复继续兼容；升级前按既有停机备份流程保存配对数据。SQLite 首次启动会根据已验证组数据重建派生成员索引，启动失败须排查磁盘/权限/数据库，不手工删除运行中表或取消目录锁。
+不需要新增配置。现有 SQLite 数据目录、schema/backup v10 和旧备份恢复继续兼容；升级前按既有停机备份流程保存配对数据。SQLite 首次启动会根据已验证组数据重建派生成员索引，启动失败须排查磁盘/权限/数据库，不手工删除运行中表或取消目录锁。
 
 ## HTTP 客户端
 
@@ -32,4 +32,4 @@ pnpm exec playwright test tests/directory.spec.ts
 TUNNEL_TEST_STORAGE=sqlite pnpm exec playwright test tests/directory.spec.ts
 ```
 
-完整交付继续执行 make build/test、双后端浏览器、双后端原生 Keycloak、真实 v0.1.1 升级/回退及六平台包验证。原始基准与边界见 [设计](design/storage-queries.md)，本批实际 CI 结果记录在 PR 中。
+完整交付继续执行 make build/test、SQLite 浏览器、SQLite 原生 Keycloak及六平台包验证。原始基准与边界见 [设计](design/storage-queries.md)，本批实际 CI 结果记录在 PR 中。

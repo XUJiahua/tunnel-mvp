@@ -1,20 +1,29 @@
 # Agent 实例与故障切换操作
 
-1. 在“Agent 实例”选择站点，填写名称并登记。保存仅本次显示的 instanceID、siteID 和 token，随后隐藏凭据。
-2. 为每台 Agent 分别创建配置文件（不要共享 instanceID/token）：
+1. 在“Agent 实例”选择已有站点，点击“添加 Agent”，进入与首次接入共用的向导。核对该站点的全部应用；域名目标在 Agent 所在内网查询并填写实际 IP，IP 目标自动生成精确规则。没有应用时明确允许范围。不重复创建站点或应用，设备名在连接后自动使用主机名。
+2. 选择 Linux、Docker 或手动部署，下载生成的配置及对应平台程序。配置不含 token，凭据仅在创建/轮换时返回，使用受保护的服务环境设置 `TUNNEL_AGENT_TOKEN`。每台设备使用自己的 instanceID/token，不得共享。ACL 修改支持 `--watch-config`；更换 instanceID、siteID 或 serverURL 需重启。
+3. 新设备显示“待部署”或“已连接，待验证”，此时不参与业务流量。启动后点击“验证并启用 Agent”，检查固定经过该设备，不能由已有健康 Agent 代替；站点全部应用 HTTP 可达后启用。HTTP 错误状态可能说明应用自身仍不健康。无应用时仅确认该设备连接。
+4. 检查失败时修复该设备的本地 ACL、DNS、TLS 或网络，替换配置后重试；已有 Agent 继续转发。修改接入配置会使该设备重新待验证并关闭原连接，多控制面也会关闭远端节点持有的旧配置连接。验证是准入检查，之后并非逐应用健康路由。
+5. 关闭后从该实例所在行“继续部署”，精确恢复该实例；同站点多个待部署记录分别保留。刷新不能取回凭据，只有明确轮换才生成新凭据。完成后可选修改设备名，已有站点和应用名称不在此流程中修改。
+6. 完成旧 Agent 迁移后展开“高级设置”，点击“禁用站点令牌兼容连接”。旧 site token 将不能建立隧道，已连接兼容实例关闭；独立实例不受影响。控制台“连接”是活动 TCP 通道，包含池内空闲连接，不是浏览器人数；版本是客户端自报信息。
 
-```json
-{
-  "serverURL": "https://console.example.com",
-  "siteID": "从控制台复制",
-  "instanceID": "从控制台复制",
-  "allow": [{"cidr":"10.10.0.0/16","ports":[3000]}]
-}
-```
+自动化可继续使用 `POST /api/sites/{siteID}/agents` 直接登记，该管理 API 不包含向导的验证准入；调用方负责部署及检查。普通操作使用上述向导，避免手写配置。`GET .../agent-setup` 返回站点管理员可管理的全部目标，`POST .../agents/enroll` 创建待验证实例，`POST .../agents/{instance}/verify` 验证并启用；不能用普通实例 PATCH 跳过验证。
 
-3. 使用受保护的服务环境文件设置 `TUNNEL_AGENT_TOKEN`，启动 `tunnel agent --config agent.json`。也可用 `--instance-id` / `TUNNEL_INSTANCE_ID` 指定实例 ID。`--check-config` 不显示令牌；更换 instanceID、siteID 或 serverURL 需重启进程。ACL 的有效修改仍支持 `--watch-config`。
-4. 确认所有实例在线、能访问相同应用。控制台展示的“连接”是活动 TCP 通道，包含池中的空闲连接，不是浏览器人数或请求数。版本是客户端自报值。通过 `GET /api/sites/{siteID}/agents` 可取得相同清单。
-5. 完成迁移后点击“禁用站点令牌兼容连接”。旧 site token 将不能建立隧道，已连接的兼容实例会被关闭；登记实例不受影响。保留兼容模式时，旧 Agent 也参与新通道分配。
+## 首次接入应用
+
+在站点页点击“接入应用”，填写内网 HTTP / HTTPS 地址并选择部署方式。站点、Agent 和应用名称均无需预填；不填应用地址时可以先接入设备。IP 目标生成精确地址及端口规则，域名接入填写应用服务器的内网 IP 即可，自动生成精确地址及应用端口规则；多台服务器可用逗号分隔，最多 16 条，也可在高级场景填写 CIDR。未知 IP 时展开“不知道 IP 地址？”指引，在 Agent 所在机器执行 nslookup，填写对应应用名称的 Address，不是 DNS 服务器的地址。无目标接入同样需要明确允许访问的 IP 或网段；确认后一次创建所需资源。当前组织及管理权限由服务端校验。
+
+下载配置（不含 token）及所选平台的同构建 Agent，在内网机器通过安全终端输入 `TUNNEL_AGENT_TOKEN` 并运行。支持 Linux、macOS、Windows 的 amd64 / arm64；Apple 芯片选 macOS arm64，Intel Mac 选 macOS amd64。macOS/Windows 使用手动运行，Windows 提供 PowerShell 命令。Docker 需要 Linux 程序，容器内 localhost 不代表宿主机。系统服务模板供安装前检查，不会由控制面远程执行。下载接口仅向有站点管理权限的登录用户提供同构建二进制及 SHA-256。
+
+`make build`、Docker、预览与发布压缩包均包含 `agent-downloads/` 六平台目录。部署时将整个目录保留在控制面程序旁；独立目录可用 `agentDownloadDir`、`--agent-download-dir` 或 `TUNNEL_AGENT_DOWNLOAD_DIR` 指定。只复制控制面单文件时仍可下载当前平台；其他平台不可用。升级时同步部署整批下载目录，当前运行文件摘要与批次不匹配时不会提供外平台旧程序。下载目录保持只读，不存放凭据。
+
+向导显示实际设备在线状态，并单独检测应用。ACL 拒绝时，在 Agent 机器替换配置，等待 `--watch-config` 重载或重启后重试；不自动扩大本地白名单。无法连接时查看 Agent 终端，控制台不会推断未到达服务端的故障。
+
+关闭或刷新后从站点卡片“继续接入”。进度和非秘密配置保存在服务端；凭据仅留在本页面内存，刷新后无法取回，丢失时明确轮换该设备凭据。连接后按需修改设备、站点和应用显示名称；设备名留空或“恢复使用主机名”恢复自动命名。名称修改保留 ID、凭据及现有连接。主机名是客户端自报显示信息，不是可信主机证明。旧站点的人工名称保持不变。
+
+`POST /api/sites/enroll` 使用请求 ID 原子创建站点、独立 Agent 及可选应用，重复请求只确认已有结果，不再返回原 token；`PUT /api/sites/{site}/agents/{instance}/enrollment` 修改接入目标与配置，保留身份。删除或移动应用会清理原接入记录的应用引用。更改 URL 会撤销旧应用流；修改显示名称不会撤销连接。
+
+升级影响见 [存储手册](storage-operations.md)，设计与接口边界见 [Agent 接入](design/agent-onboarding.md)。
 
 ## 故障演练
 
@@ -30,6 +39,6 @@
 
 `GET /api/agents` 返回当前操作员可管理的组织实例；PATCH `/api/sites/{site}/agents/{instance}` 更新名称/disabled，POST `.../{instance}/rotate` 返回一次性新 token，DELETE 删除。站点 PATCH 支持 `legacyDisabled`。审计记录登记/更新/轮换/删除/连接/断开和通道归属，均不含 token。
 
-Prometheus `tunnel_site_agents{site_id}` 为在线实例数，`tunnel_site_online` 表示至少一个在线。对期望冗余站点将实例数低于 2 作为降级告警，不能仅监控 online。
+Prometheus `tunnel_site_agents{site_id}` 为可参与转发的在线实例数，`tunnel_site_online` 表示至少一个实例可转发；待验证设备不计入可用性。对期望冗余站点将实例数低于 2 作为降级告警，不能仅监控 online。
 
 控制面重启、网络出口故障或单个上游停机仍可能影响全部实例；本功能只解决 Agent 进程/所在主机冗余。

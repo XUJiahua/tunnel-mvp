@@ -1,3 +1,4 @@
+import { navigate } from "./navigation-helpers";
 import { test, expect } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
@@ -35,7 +36,7 @@ test.beforeAll(async () => {
       publicURL: url,
       accessURL: "http://apps.localhost:31880",
       dataDir: resolve(dir, "data"),
-      storage: process.env.TUNNEL_TEST_STORAGE || "json",
+      storage: process.env.TUNNEL_TEST_STORAGE || "sqlite",
     }),
   );
   server = start(["server", "-c", resolve(dir, "server.json")], {
@@ -157,12 +158,10 @@ test("delegated organization roles UI, bounded permissions and live member revoc
           .online,
     )
     .toBe(true);
-  const managerContext = await browser.newContext(),
+  const managerContext = await browser.newContext({ locale: "zh-CN" }),
     operator = await managerContext.newPage();
   await login(operator, "delegated-manager");
-  await operator
-    .getByRole("button", { name: "组织与角色", exact: true })
-    .click();
+  await navigate(operator, "角色与权限");
   await expect(
     operator.getByRole("button", { name: "创建组织", exact: true }),
   ).toHaveCount(0);
@@ -184,7 +183,7 @@ test("delegated organization roles UI, bounded permissions and live member revoc
   await operator
     .getByLabel("角色 · delegated-viewer", { exact: true })
     .selectOption(child.id);
-  const viewerContext = await browser.newContext(),
+  const viewerContext = await browser.newContext({ locale: "zh-CN" }),
     member = await viewerContext.newPage();
   await login(member, "delegated-viewer");
   const launch = await (
