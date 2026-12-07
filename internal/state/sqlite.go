@@ -11,7 +11,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const SchemaVersion = 11
+const SchemaVersion = 12
 const applicationID = 0x54554e4c // TUNL
 
 type sqliteBackend struct {

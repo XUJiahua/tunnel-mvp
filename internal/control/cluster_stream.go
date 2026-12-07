@@ -21,7 +21,7 @@ import (
 
 const clusterStreamPath = "/_tunnel/internal/v1/stream"
 
-type clusterAuthority struct{ Kind, AccessKey, SessionKey string }
+type clusterAuthority struct{ Kind, AccessKey, SessionKey, AgentID string }
 type clusterRelayKey struct{}
 type clusterAuthorityKey struct{}
 type clusterAgentKey struct{}
@@ -269,6 +269,14 @@ func (c *clusterRuntime) serveStream(w http.ResponseWriter, r *http.Request) {
 }
 func (c *clusterRuntime) authorizeStream(parent context.Context, r clusterStreamRequest, svc Service, started time.Time) (context.Context, func(), error) {
 	a := r.Authority
+	if a.Kind == "agent-probe" {
+		if !state.ValidAgentID(a.AgentID) || r.AgentKey != agentKey(svc.SiteID, a.AgentID) {
+			return nil, nil, state.ErrAuthChanged
+		}
+		parent = context.WithValue(parent, agentProbeKey{}, &agentPin{Site: svc.SiteID, ID: a.AgentID})
+	} else if a.AgentID != "" {
+		return nil, nil, state.ErrAuthChanged
+	}
 	if a.Kind == "system" {
 		if a.AccessKey != "" || a.SessionKey != "" {
 			return nil, nil, state.ErrAuthChanged
@@ -280,7 +288,7 @@ func (c *clusterRuntime) authorizeStream(parent context.Context, r clusterStream
 	switch a.Kind {
 	case "access":
 		accesses = append(accesses, a.AccessKey)
-	case "probe":
+	case "probe", "agent-probe":
 		sessions = append(sessions, a.SessionKey)
 	default:
 		return nil, nil, state.ErrAuthChanged
@@ -317,10 +325,16 @@ func (c *clusterRuntime) authorizeStream(parent context.Context, r clusterStream
 			break
 		}
 	}
-	if !found || !sameRoute(svc, current) || !canAccessService(user, current) && !(a.Kind == "probe" && canManage(user, current.OrganizationID, "applications:manage")) {
+	allowed := canAccessService(user, current)
+	if a.Kind == "probe" {
+		allowed = allowed || canManage(user, current.OrganizationID, "applications:manage")
+	} else if a.Kind == "agent-probe" {
+		allowed = canManage(user, current.OrganizationID, "sites:manage")
+	}
+	if !found || !sameRoute(svc, current) || !allowed {
 		return nil, nil, state.ErrAuthChanged
 	}
-	if a.Kind == "probe" {
+	if a.Kind == "probe" || a.Kind == "agent-probe" {
 		grant.Expires = sess.Expires
 	}
 	resolution := state.AuthResolution{Session: sess, Grant: grant, State: snapshot.State, Now: snapshot.Now, Found: true, Identity: snapshot.Data.Identities[sess.UserID]}

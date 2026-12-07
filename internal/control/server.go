@@ -304,6 +304,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/sites/{id}/agents/{agentID}/policy", s.require(true, s.manageAgentPolicy))
 	mux.HandleFunc("GET /api/agents", s.require(false, s.listAgents))
 	mux.HandleFunc("GET /api/sites/{id}/agents", s.require(false, s.listAgents))
+	mux.HandleFunc("GET /api/sites/{id}/agent-setup", s.require(false, s.agentSetup))
+	mux.HandleFunc("POST /api/sites/{id}/agents/enroll", s.require(true, s.enrollSiteAgent))
+	mux.HandleFunc("POST /api/sites/{id}/agents/{agentID}/verify", s.require(false, s.verifySiteAgent))
 	mux.HandleFunc("POST /api/sites/{id}/agents", s.require(true, s.createAgent))
 	mux.HandleFunc("PATCH /api/sites/{id}/agents/{agentID}", s.require(true, s.manageAgent))
 	mux.HandleFunc("DELETE /api/sites/{id}/agents/{agentID}", s.require(true, s.manageAgent))
@@ -536,6 +539,9 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(r.Context())
 	connection := &agentConnection{policyVersion: policyVersion, key: key, siteID: siteID, instanceID: instance, organizationID: site.OrganizationID, remoteIP: remote, version: version, connectedAt: time.Now().UTC(), cancel: cancel}
 	connection.generation = generation
+	if registration, ok := s.store.agent(instance); ok && registration.Enrollment != nil {
+		connection.setupRevision = registration.Enrollment.Revision
+	}
 	if s.cluster != nil {
 		connection.key = key + "~g" + fmt.Sprint(generation)
 		ctx = context.WithValue(ctx, clusterAgentKey{}, connection.key)

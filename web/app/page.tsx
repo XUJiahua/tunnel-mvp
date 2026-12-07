@@ -173,7 +173,7 @@ export default function Home() {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
-  const [onboarding, setOnboarding] = useState<{ open: boolean; siteID?: string }>({ open: false });
+  const [onboarding, setOnboarding] = useState<{ open: boolean; siteID?: string; agentID?: string; addAgent?: boolean }>({ open: false });
   const [agents, setAgents] = useState<EnrolledAgent[]>([]);
   const [error, setError] = useState<Message>("");
   const [notice, setNotice] = useState<Message>("");
@@ -635,7 +635,11 @@ export default function Home() {
             <small>{t("出站连接")}</small>
           </div>
           <div className="card-actions">
-            {permitted("sites:manage") && agents.some((a) => a.siteID === site.id && a.enrollment) && <button className="text-button" onClick={() => setOnboarding({ open: true, siteID: site.id })}>
+            {permitted("sites:manage") && agents.some((a) => a.siteID === site.id && a.enrollment) && <button className="text-button" onClick={() => {
+              const records = agents.filter((a) => a.siteID === site.id && a.enrollment);
+              if (records.length === 1) setOnboarding({ open: true, siteID: site.id, agentID: records[0].id });
+              else { setTab("agents"); setSearch(""); setSiteFilter(site.id); }
+            }}>
               {agents.some((a) => a.siteID === site.id && a.enrollment && !a.enrollment.completed) ? t("继续接入 →") : t("部署说明 / 修改名称")}
             </button>}
             <button
@@ -984,8 +988,13 @@ export default function Home() {
           )}
           {tab === "agents" && permitted("sites:manage") && (
             <AgentsPanel
-              key={organization}
+              key={`${organization}:${siteFilter}`}
               sites={sites}
+              initialSiteID={siteFilter}
+              onSiteChange={setSiteFilter}
+              onCreateSite={() => setOnboarding({ open: true })}
+              onAdd={(siteID) => setOnboarding({ open: true, siteID, addAgent: true })}
+              onResume={(siteID, agentID) => setOnboarding({ open: true, siteID, agentID })}
               reload={() => refresh(user)}
             />
           )}
@@ -1482,6 +1491,9 @@ export default function Home() {
         key={`${user.id}:${organization}`}
         open={onboarding.open}
         siteID={onboarding.siteID}
+        agentID={onboarding.agentID}
+        addAgent={onboarding.addAgent}
+        onRegistered={(siteID, agentID) => setOnboarding((previous) => previous.open ? { open: true, siteID, agentID } : previous)}
         organizationID={root ? organization : user.organizationID || "default"}
         sites={sites}
         services={services}

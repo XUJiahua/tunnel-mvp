@@ -15,10 +15,11 @@ import (
 )
 
 type enrollmentInput struct {
-	OrganizationID string   `json:"organizationID"`
-	RequestID      string   `json:"requestID"`
-	URL            string   `json:"url"`
-	CIDRs          []string `json:"cidrs"`
+	Applications   []agentApplicationInput `json:"applications,omitempty"`
+	OrganizationID string                  `json:"organizationID"`
+	RequestID      string                  `json:"requestID"`
+	URL            string                  `json:"url"`
+	CIDRs          []string                `json:"cidrs"`
 }
 
 func enrollmentTarget(body enrollmentInput) (*url.URL, []state.NetworkRule, error) {
@@ -179,6 +180,11 @@ func (s *Server) updateEnrollment(w http.ResponseWriter, r *http.Request, u User
 	if !decode(w, r, &body) {
 		return
 	}
+	if a, ok := s.store.agent(r.PathValue("agentID")); ok && a.SiteID == r.PathValue("id") && a.Enrollment != nil && a.Enrollment.ExistingSite {
+		s.updateSiteAgentEnrollment(w, r, u, body)
+		return
+	}
+
 	target, rules, err := enrollmentTarget(body)
 	if err != nil {
 		fail(w, 400, err.Error())

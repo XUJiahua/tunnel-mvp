@@ -112,7 +112,7 @@ func pgClusterNodes(ctx context.Context, tx *sql.Tx, now time.Time) ([]ClusterNo
 // Runtime ownership deliberately has no FK to replaceable configuration rows.
 // Every route joins the current credential/disabled state instead, so config
 // deletion and token rotation cannot leave an authoritative orphaned route.
-const clusterRoutesSQL = `SELECT c.agent_key,c.site_id,c.instance_id,c.generation,c.owner_id,c.owner_epoch,c.credential_hash,c.connected_at,c.remote_ip,c.version,c.policy_version,c.channels,c.ready,n.id,n.epoch,n.endpoint,n.fingerprint,n.expires_at
+const clusterRoutesSQL = `SELECT c.agent_key,c.site_id,c.instance_id,c.generation,c.owner_id,c.owner_epoch,c.credential_hash,c.connected_at,c.remote_ip,c.version,c.policy_version,c.channels,c.ready,coalesce(a.payload->>'pendingVerification','false')='true',coalesce((a.payload->'enrollment'->>'revision')::bigint,0),n.id,n.epoch,n.endpoint,n.fingerprint,n.expires_at
  FROM tunnel_state.cluster_agents c JOIN tunnel_state.cluster_nodes n ON n.id=c.owner_id AND n.epoch=c.owner_epoch
  JOIN tunnel_state.sites s ON s.id=c.site_id LEFT JOIN tunnel_state.agents a ON a.id=c.instance_id AND a.site_id=c.site_id
  WHERE n.expires_at>$1 AND n.endpoint IS NOT NULL
@@ -130,7 +130,7 @@ func pgClusterRoutes(ctx context.Context, tx *sql.Tx, now time.Time, where strin
 	for rows.Next() {
 		var r ClusterRoute
 		a, n := &r.Agent, &r.Node
-		if err = rows.Scan(&a.Key, &a.SiteID, &a.InstanceID, &a.Generation, &a.OwnerID, &a.OwnerEpoch, &a.CredentialHash, &a.ConnectedAt, &a.RemoteIP, &a.Version, &a.PolicyVersion, &a.Channels, &a.Ready, &n.ID, &n.Epoch, &n.URL, &n.Fingerprint, &n.Expires); err != nil {
+		if err = rows.Scan(&a.Key, &a.SiteID, &a.InstanceID, &a.Generation, &a.OwnerID, &a.OwnerEpoch, &a.CredentialHash, &a.ConnectedAt, &a.RemoteIP, &a.Version, &a.PolicyVersion, &a.Channels, &a.Ready, &a.PendingVerification, &a.SetupRevision, &n.ID, &n.Epoch, &n.URL, &n.Fingerprint, &n.Expires); err != nil {
 			return nil, err
 		}
 		out = append(out, r)

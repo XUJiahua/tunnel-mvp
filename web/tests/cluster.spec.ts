@@ -138,7 +138,7 @@ test.describe("HA model upgrade and real cluster recovery", () => {
       res.end('<h1>cluster-live</h1><div id="events">waiting</div><script>const source=new EventSource("/events");source.onmessage=e=>document.getElementById("events").textContent=e.data;</script>');
     });
     await new Promise<void>((done) => upstream!.listen(27885, "127.0.0.1", done));
-    // A live v10 repository fences the v11 migration. Only a full stop permits
+    // A live v10 repository fences the v12 migration. Only a full stop permits
     // the new model; no old executable is patched to simulate compatibility.
     await startNode(0, legacy);
     await startNode(1, current, /PostgreSQL database is in use/);
@@ -216,7 +216,7 @@ test.describe("HA model upgrade and real cluster recovery", () => {
     await expect(page.getByRole("cell", { name: "browser-b", exact: true }).first()).toBeVisible();
 
     // A schema/model rollback needs the pre-upgrade backup. An actual old HA-3
-    // executable must reject v11 while the healthy current node keeps serving.
+    // executable must reject v12 while the healthy current node keeps serving.
     await online(page, registrations[0].agent.id);
     selected = 1; await api(page, "/cluster/local/drain", { nodeID: "browser-b", draining: true }); selected = 0;
     await stop(nodes[1]); await startNode(1, legacy, /unsupported PostgreSQL schema\/model/);

@@ -16,6 +16,7 @@ import (
 )
 
 type agentConnection struct {
+	setupRevision                                                             uint64
 	key, siteID, instanceID, organizationID, remoteIP, version, policyVersion string
 	connectedAt                                                               time.Time
 	generation                                                                uint64
@@ -88,10 +89,13 @@ func (c *agentChannel) Close() error {
 	return err
 }
 func (s *Server) dialSite(ctx context.Context, site, service, network, address string) (net.Conn, error) {
+	if pin, ok := ctx.Value(agentProbeKey{}).(*agentPin); ok {
+		return s.dialPinnedAgent(ctx, pin, service, network, address)
+	}
 	if s.cluster != nil {
 		return s.dialClusterSite(ctx, site, service, network, address)
 	}
-	candidates := s.connectedAgents(site)
+	candidates := s.routingAgents(site)
 	if len(candidates) == 0 {
 		return nil, fmt.Errorf("site Agent is offline")
 	}
@@ -121,6 +125,7 @@ func (s *Server) dialSite(ctx context.Context, site, service, network, address s
 }
 
 type agentView struct {
+	PendingVerification  bool                   `json:"pendingVerification"`
 	Hostname             string                 `json:"hostname,omitempty"`
 	AutomaticName        bool                   `json:"automaticName,omitempty"`
 	Enrollment           *state.AgentEnrollment `json:"enrollment,omitempty"`
@@ -141,7 +146,7 @@ type agentView struct {
 }
 
 func (s *Server) agentView(a state.AgentRegistration) agentView {
-	v := agentView{Hostname: a.Hostname, AutomaticName: a.AutomaticName, Enrollment: a.Enrollment, RequiresRotation: a.RequiresRotation, ID: a.ID, SiteID: a.SiteID, Name: a.Name, Disabled: a.Disabled, CreatedAt: a.CreatedAt}
+	v := agentView{PendingVerification: a.PendingVerification, Hostname: a.Hostname, AutomaticName: a.AutomaticName, Enrollment: a.Enrollment, RequiresRotation: a.RequiresRotation, ID: a.ID, SiteID: a.SiteID, Name: a.Name, Disabled: a.Disabled, CreatedAt: a.CreatedAt}
 	p := a.Policy
 	if p == nil {
 		empty := state.EmptyAgentPolicy()
@@ -364,7 +369,13 @@ func (s *Server) manageAgent(w http.ResponseWriter, r *http.Request, u User) {
 				if a.Enrollment == nil {
 					return fmt.Errorf("Agent has no enrollment")
 				}
+				if a.Enrollment.ExistingSite {
+					return fmt.Errorf("verify this Agent before enabling traffic")
+				}
 				a.Enrollment.Completed = *body.EnrollmentComplete
+			}
+			if a.Enrollment != nil && a.Enrollment.ExistingSite && (body.SiteName != nil || body.ServiceName != nil) {
+				return fmt.Errorf("existing-site enrollment cannot rename shared resources")
 			}
 			if body.SiteName != nil {
 				name := strings.TrimSpace(*body.SiteName)
@@ -440,7 +451,7 @@ func (s *Server) dialLocalGeneration(ctx context.Context, site, service, key str
 	s.tunnelMu.Lock()
 	c := s.connections[key]
 	s.tunnelMu.Unlock()
-	if c == nil || c.siteID != site || c.generation != generation || c.closing.Load() || s.cluster == nil || !s.cluster.valid() || s.cluster.draining.Load() {
+	if c == nil || !s.agentConnectionCurrent(ctx, c) || c.siteID != site || c.generation != generation || c.closing.Load() || s.cluster == nil || !s.cluster.valid() || s.cluster.draining.Load() {
 		return nil, state.ErrClusterLease
 	}
 	conn, err := s.tunnel.Dialer(c.key)(ctx, network, address)
@@ -473,6 +484,13 @@ func (s *Server) dialClusterSite(ctx context.Context, site, service, network, ad
 	if !s.cluster.valid() {
 		return nil, state.ErrClusterLease
 	}
+	eligible := view.Routes[:0]
+	for _, route := range view.Routes {
+		if !route.Agent.PendingVerification {
+			eligible = append(eligible, route)
+		}
+	}
+	view.Routes = eligible
 	if len(view.Routes) == 0 {
 		return nil, fmt.Errorf("site Agent is offline")
 	}
@@ -500,7 +518,7 @@ func (s *Server) dialClusterSite(ctx context.Context, site, service, network, ad
 }
 func (s *Server) siteAgentCount(site string) int {
 	if s.cluster == nil {
-		return len(s.connectedAgents(site))
+		return len(s.routingAgents(site))
 	}
 	if !s.cluster.valid() {
 		return 0
@@ -511,5 +529,11 @@ func (s *Server) siteAgentCount(site string) int {
 	if err != nil {
 		return 0
 	}
-	return len(view.Routes)
+	count := 0
+	for _, route := range view.Routes {
+		if !route.Agent.PendingVerification {
+			count++
+		}
+	}
+	return count
 }

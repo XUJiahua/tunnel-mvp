@@ -2,9 +2,9 @@
 
 默认使用 SQLite；可通过 `storage: postgres` 选择 PostgreSQL。JSON 在线存储及 JSON 数据迁移已移除，不支持 v0.1.1 数据升级。JSON/YAML 配置和带校验和的 JSON 备份格式继续使用。
 
-当前 SQLite schema/backup 为 v11，继续读取 backup v1–v10。已有 SQLite v1–v10 首次被 Server、inspect 或 export 打开时会事务升级；先用旧二进制导出并验证备份，另存停机目录、配置和凭据环境。失败不会留下部分 schema。回滚使用升级前备份和匹配二进制。Agent 接入字段与命名语义见 [接入设计](design/agent-onboarding.md)。
+当前 SQLite schema/backup 为 v12，继续读取 backup v1–v11。已有 SQLite v1–v11 首次被 Server、inspect 或 export 打开时会事务升级；先用旧二进制导出并验证备份，另存停机目录、配置和凭据环境。失败不会留下部分 schema。回滚使用升级前备份和匹配二进制。Agent 接入字段与命名语义见 [接入设计](design/agent-onboarding.md)。
 
-PostgreSQL 独立 SQL schema v3、授权模型 v11；模型升级需停止所有旧节点，详见 [PostgreSQL 操作](postgres-operations.md)。
+PostgreSQL 独立 SQL schema v3、授权模型 v12；模型升级需停止所有旧节点，详见 [PostgreSQL 操作](postgres-operations.md)。
 
 ## 选择后端
 

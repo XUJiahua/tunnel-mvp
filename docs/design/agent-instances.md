@@ -25,3 +25,9 @@
 ## 验收
 
 两套授权存储执行真实 Agent 集成，包含同时连接、凭据互换拒绝、重复实例、单实例关闭通道、健康实例继续代理、站点全局轮换与逐实例恢复。浏览器使用两个独立 Agent 进程，登记 UI、1 MiB 上传、HTTP/WS/SSE、进程故障、单实例撤销和重连；旧 Keycloak/OTP 等回归继续全量执行。SQLite 旧布局升级和 SQLite 交叉备份单独校验。
+
+## 已有站点新增设备的验证准入（v12）
+
+普通控制台登记复用接入向导，创建 `pendingVerification` 实例；可建立隧道及展示连接，但常规 HTTP/WS/SSE 和监控路由只选择已准入的在线实例。指定实例的管理检查使用独立无连接复用 transport，绑定连接代次、配置修订号和管理会话，保留 TLS/ACL 及撤权处理。全部目标可达且权限、凭据、目标、配置和连接均未变化才提交准入。修改配置递增修订号，重新待验证；持有远端连接的节点也按修订号关闭旧连接。
+
+SQLite schema/backup v12，PostgreSQL SQL schema v3 / model v12；旧实例默认已准入。PostgreSQL v10/v11 升级须全停，不能混跑。细节见 [接入设计](agent-onboarding.md) 及 [Agent 操作](../agent-operations.md)。

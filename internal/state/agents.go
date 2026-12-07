@@ -11,27 +11,30 @@ import (
 )
 
 type AgentRegistration struct {
-	Hostname          string           `json:"hostname,omitempty"`
-	AutomaticName     bool             `json:"automaticName,omitempty"`
-	AutomaticSiteName bool             `json:"automaticSiteName,omitempty"`
-	Enrollment        *AgentEnrollment `json:"enrollment,omitempty"`
-	Policy            *AgentPolicy     `json:"policy,omitempty"`
-	RequiresRotation  bool             `json:"requiresRotation,omitempty"`
-	ID                string           `json:"id"`
-	SiteID            string           `json:"siteID"`
-	Name              string           `json:"name"`
-	TokenHash         string           `json:"tokenHash"`
-	Disabled          bool             `json:"disabled,omitempty"`
-	CreatedAt         time.Time        `json:"createdAt"`
+	PendingVerification bool             `json:"pendingVerification,omitempty"`
+	Hostname            string           `json:"hostname,omitempty"`
+	AutomaticName       bool             `json:"automaticName,omitempty"`
+	AutomaticSiteName   bool             `json:"automaticSiteName,omitempty"`
+	Enrollment          *AgentEnrollment `json:"enrollment,omitempty"`
+	Policy              *AgentPolicy     `json:"policy,omitempty"`
+	RequiresRotation    bool             `json:"requiresRotation,omitempty"`
+	ID                  string           `json:"id"`
+	SiteID              string           `json:"siteID"`
+	Name                string           `json:"name"`
+	TokenHash           string           `json:"tokenHash"`
+	Disabled            bool             `json:"disabled,omitempty"`
+	CreatedAt           time.Time        `json:"createdAt"`
 }
 
 // AgentEnrollment contains non-secret setup information, never an Agent token.
 type AgentEnrollment struct {
-	RequestID string        `json:"requestID"`
-	Allow     []NetworkRule `json:"allow"`
-	ServiceID string        `json:"serviceID,omitempty"`
-	URL       string        `json:"url,omitempty"`
-	Completed bool          `json:"completed,omitempty"`
+	Revision     uint64        `json:"revision,omitempty"`
+	ExistingSite bool          `json:"existingSite,omitempty"`
+	RequestID    string        `json:"requestID"`
+	Allow        []NetworkRule `json:"allow"`
+	ServiceID    string        `json:"serviceID,omitempty"`
+	URL          string        `json:"url,omitempty"`
+	Completed    bool          `json:"completed,omitempty"`
 }
 
 func ValidAgentHostname(host string) bool {
@@ -60,10 +63,16 @@ func validateAgents(s *State) error {
 		tokens[site.TokenHash] = true
 	}
 	for _, a := range s.Agents {
+		if a.PendingVerification && (a.Enrollment == nil || !a.Enrollment.ExistingSite || a.Enrollment.Completed) {
+			return fmt.Errorf("pending Agent requires incomplete existing-site enrollment")
+		}
 		if a.Hostname != "" && !ValidAgentHostname(a.Hostname) || a.AutomaticSiteName && a.Enrollment == nil {
 			return fmt.Errorf("invalid Agent hostname or automatic site name")
 		}
 		if e := a.Enrollment; e != nil {
+			if !e.ExistingSite && e.Revision != 0 || e.ExistingSite && (e.Revision == 0 || e.Revision >= 1<<63 || e.ServiceID != "" || e.URL != "" || a.AutomaticSiteName || a.PendingVerification == e.Completed) {
+				return fmt.Errorf("invalid existing-site Agent admission state")
+			}
 			if !resourceID.MatchString(e.RequestID) || requests[e.RequestID] || len(e.Allow) == 0 || e.ServiceID != "" && services[e.ServiceID] != a.SiteID {
 				return fmt.Errorf("invalid Agent enrollment or application reference")
 			}

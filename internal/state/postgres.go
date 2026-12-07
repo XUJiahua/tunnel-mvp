@@ -192,7 +192,7 @@ func openPostgres(ctx context.Context, dsn string, options pgOpenOptions) (*Post
 		if err = tx.QueryRowContext(ctx, `SELECT model_version FROM tunnel_state.meta WHERE singleton`).Scan(&model); err != nil {
 			return nil, pgSafeError(err)
 		}
-		if model == 10 {
+		if model == 10 || model == 11 {
 			// An additive JSON model still needs a compatibility fence. Upgrade only
 			// when this session is the sole repository lifecycle-lock holder.
 			var exclusive bool

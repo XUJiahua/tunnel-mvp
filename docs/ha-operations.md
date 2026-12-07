@@ -2,7 +2,7 @@
 
 HA-3 构建支持显式 PostgreSQL 多控制面及跨节点 Agent 流。使用本阶段最终 CI 通过的构建；v0.1.1 及 HA-1/2 构建不能按此配置启动。HA-4 增加审计/指标来源汇聚、连接排空与滚动恢复自动化演练；使用 [PR #31](https://github.com/XUJiahua/tunnel-mvp/pull/31) 最终检查通过的构建。目标部署的外部 LB、数据库切换及 SLO 仍需单独验收。
 
-当前 Agent 接入版本将授权模型从 v10 提升为 v11；SQL schema v3 / cluster-v1 不变。本次模型升级不适用下文的旧版本滚动窗口，必须停止所有旧节点和 Repository 客户端，按 [PostgreSQL 升级说明](postgres-operations.md#agent-接入模型升级)备份及升级，不支持 v10/v11 混跑。
+当前 Agent 接入版本将授权模型从 v10/v11 提升为 v12；SQL schema v3 / cluster-v1 不变。本次模型升级不适用下文的旧版本滚动窗口，必须停止所有旧节点和 Repository 客户端，按 [PostgreSQL 升级说明](postgres-operations.md#agent-接入模型升级)备份及升级，不支持 v10/v11/v12 混跑。
 
 ## 双节点部署
 
@@ -80,6 +80,6 @@ bash scripts/create-cluster-pki.sh ./cluster-pki \
 
 创建独立空 PostgreSQL 数据库，为各节点准备全新目录。先以 `storage restore --storage postgres --data-dir NEW_NODE_A_DIR --input CONFIG_BACKUP` 恢复配置，再以 `restore-operations --data-dir NEW_NODE_DIR --input ITS_OPERATIONS_ARCHIVE` 恢复各自运维归档。保留原 nodeID 和正确 PKI，使用新 DSN 启动节点与 Agent；不要复制旧 `state.postgres` 绑定或把同一份运维归档用于另一 nodeID。会话/访问票据不会恢复，用户必须重新登录。启动将保留记录重新排队；检查所有节点报告新鲜、pending 清零、历史与审计来源、实际应用访问及再次重启的去重结果。此流程以独立新数据库配对恢复为目标，不用于把旧运维快照覆盖到正在使用的新数据库。
 
-## Agent 接入模型 v11 的验收边界
+## Agent 接入模型 v12 的验收边界
 
-当前 PostgreSQL 15/18 浏览器门禁继续使用固定 HA-3 真二进制，但改为验证模型转换：旧 v10 节点在线时拒绝新模型升级；全停后升级并启动两个 v11 节点；旧程序尝试回退 v11 时明确拒绝，健康新节点继续服务。跨节点应用访问、SSE 排空、同模型重启、单次 POST 与配对新数据库恢复仍执行。旧版本观测扩展归档兼容测试保持独立，不把模型不兼容伪装为可滚动升级。
+当前 PostgreSQL 15/18 浏览器门禁继续使用固定 HA-3 真二进制，但改为验证模型转换：旧 v10 节点在线时拒绝新模型升级；全停后升级并启动两个 v12 节点；旧程序尝试回退 v12 时明确拒绝，健康新节点继续服务。跨节点应用访问、SSE 排空、同模型重启、单次 POST 与配对新数据库恢复仍执行。旧版本观测扩展归档兼容测试保持独立，不把模型不兼容伪装为可滚动升级。

@@ -4,7 +4,7 @@
 
 ## 运行模式与数据库
 
-PostgreSQL schema v3 在启动事务中从 v1/v2 升级，授权模型及 portable backup 保持 v10。新增 `cluster_nodes` 和 `cluster_agents`；运行记录不进入 portable backup。每个节点保留私有运行目录、审计文件和 monitor.db。
+PostgreSQL schema v3 在启动事务中从 v1/v2 升级，授权模型及 portable backup 当前为 v12，v10/v11 升级须全停节点及仓库客户端，见 [接入设计](agent-onboarding.md)。新增 `cluster_nodes` 和 `cluster_agents`；运行记录不进入 portable backup。每个节点保留私有运行目录、审计文件和 monitor.db。
 
 单活模式持原固定连接的独占 advisory lock。显式集群模式在同一 key 持共享锁，并把持久 `runtime_owner` 设为 `cluster-v1`。普通存储客户端、单活 Server 和离线维护不能进入运行中的集群；集群也不能绕过异常单活标记。切换模式需要停掉全部节点并执行现有离线恢复声明，不提供在线清标记入口。
 

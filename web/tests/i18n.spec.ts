@@ -102,7 +102,17 @@ for (const locale of ["zh-CN", "zh-TW", "en", "ja"] as const) {
       await expect(dialog).toContainText(translate(locale, "在 Bash 中运行，粘贴令牌后回车。"));
       await expect(dialog.locator('pre').last()).toContainText("./tunnel agent");
       await noOverflow(page);
+      await page.keyboard.press("Escape");
+      await navigate(page, "Agent 实例", locale);
+      await page.getByRole("button", { name: translate(locale, "添加 Agent"), exact: true }).click();
+      await expect(dialog).toContainText(translate(locale, "为已有站点添加 Agent"));
+      const appAddress = dialog.locator('input[id^="agent-app-"]');
+      await appAddress.fill("10.20.1.16");
       await changeLanguage(page, alternate);
+      await expect(appAddress).toHaveValue("10.20.1.16");
+      await expect(dialog).toContainText(translate(alternate, "为已有站点添加 Agent"));
+      await noOverflow(page);
+      expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
       await page.keyboard.press("Escape");
       await navigate(page, "批量应用", alternate);
       await expect(page.getByLabel(translate(alternate, "批量应用名称 {value1}", { value1: 1 }), { exact: true })).toHaveValue("Keep draft 草稿");

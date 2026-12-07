@@ -3,6 +3,15 @@ import type { MessageKey } from "./messages";
 // Keep the wire protocol and diagnostic details unchanged. Only recognized,
 // user-facing server messages are mapped to product copy.
 export const backendMessages: Record<string, MessageKey> = {
+  "site applications changed; reload setup": "站点应用已变化，请重新确认接入配置。",
+  "site applications changed; retry verification": "站点应用已变化，请重新确认接入配置。",
+  "confirm every application in this site": "请确认站点内每个应用的访问范围。",
+  "verify this Agent before enabling traffic": "请先验证这台 Agent，再启用转发。",
+  "Agent connection or authority changed; retry verification": "设备连接、配置或权限已变化，请重新验证。",
+  "Agent setup changed; retry verification": "设备连接、配置或权限已变化，请重新验证。",
+  "Agent is offline": "Agent 尚未连接，请先完成部署。",
+  "Agent is not awaiting verification": "请先验证这台 Agent，再启用转发。",
+
   "unsupported Agent platform": "该平台暂未提供 Agent 下载。",
   "Agent platform unavailable for this build": "该平台暂未提供 Agent 下载。",
   "organization not found": "组织不存在或已被删除。",

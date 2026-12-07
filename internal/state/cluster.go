@@ -20,6 +20,8 @@ type ClusterNode struct {
 	Expires                     time.Time
 }
 type ClusterAgent struct {
+	SetupRevision                           uint64
+	PendingVerification                     bool
 	Key, SiteID, InstanceID, CredentialHash string
 	OwnerID, OwnerEpoch                     string
 	Generation                              uint64

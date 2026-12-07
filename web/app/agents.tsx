@@ -1,6 +1,6 @@
 "use client";
 import { useI18n, type Message } from "./i18n/provider";
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 type Site = { id: string; name: string; legacyDisabled?: boolean };
 type Agent = {
@@ -11,6 +11,8 @@ type Agent = {
   disabled: boolean;
   requiresRotation: boolean;
   legacy: boolean;
+  pendingVerification?: boolean;
+  enrollment?: { completed?: boolean };
   online: boolean;
   connectedAt?: string;
   activeChannels: number;
@@ -21,15 +23,19 @@ type Agent = {
 };
 export function AgentsPanel({
   sites,
-  reload,
+  reload, initialSiteID, onSiteChange, onAdd, onResume, onCreateSite,
 }: {
   sites: Site[];
+  initialSiteID?: string;
+  onSiteChange: (siteID: string) => void;
+  onCreateSite: () => void;
+  onAdd: (siteID: string) => void;
+  onResume: (siteID: string, agentID: string) => void;
   reload: () => Promise<void>;
 }) {
   const { t, formatDate } = useI18n();
-  const [site, setSite] = useState(sites[0]?.id || ""),
+  const [site, setSite] = useState(sites.find((s) => s.id === initialSiteID)?.id || sites[0]?.id || ""),
     [agents, setAgents] = useState<Agent[]>([]),
-    [name, setName] = useState(""),
     [error, setError] = useState<Message>(""),
     [busy, setBusy] = useState(false),
     [credential, setCredential] = useState<{
@@ -80,18 +86,6 @@ export function AgentsPanel({
       setBusy(false);
     }
   }
-  async function create(e: FormEvent) {
-    e.preventDefault();
-    await mutate(async () => {
-      const r = await api<{ agent: Agent; token: string }>(
-        `/sites/${site}/agents`,
-        "POST",
-        { name },
-      );
-      setCredential({ instanceID: r.agent.id, siteID: site, token: r.token });
-      setName("");
-    });
-  }
   const current = sites.find((s) => s.id === site);
   return (
     <section className="agent-panel section-stack">
@@ -103,8 +97,9 @@ export function AgentsPanel({
       <label className="field">
         <span>{t("Agent 所属站点")}</span>
         <select
+          aria-label={t("Agent 所属站点")}
           value={site}
-          onChange={(e) => setSite(e.target.value)}
+          onChange={(e) => { setSite(e.target.value); onSiteChange(e.target.value); }}
           disabled={busy}
         >
           {sites.map((s) => (
@@ -114,36 +109,11 @@ export function AgentsPanel({
           ))}
         </select>
       </label>
+      {!sites.length && <div className="section-stack"><p>{t("请先接入第一个应用，创建站点后即可增加 Agent。")}</p><div className="button-group"><button className="primary" onClick={onCreateSite}>{t("接入应用")}</button></div></div>}
       {current && (
         <>
-          <div className="button-group"><button
-            className="secondary"
-            disabled={busy}
-            onClick={() =>
-              void mutate(() =>
-                api(`/sites/${site}`, "PATCH", {
-                  legacyDisabled: !current.legacyDisabled,
-                }),
-              )
-            }
-          >
-            {current.legacyDisabled
-              ? t("启用站点令牌兼容连接")
-              : t("禁用站点令牌兼容连接")}
-          </button></div>
-          <form onSubmit={create} className="form-stack form-surface">
-            <label className="field">
-              <span>{t("实例名称（可选）")}</span>
-              <input
-                maxLength={100}
-                aria-label={t("实例名称")}
-                placeholder={t("连接后自动使用主机名")}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
-            <div className="form-actions"><button className="primary" disabled={busy}>{t("登记 Agent")}</button></div>
-          </form>
+          <div className="section-toolbar"><div className="section-header"><p>{t("同站点的 Agent 应能访问同一组应用。新增设备验证通过后才参与转发。")}</p><small>{t("已登记 {count} / 16 个 Agent", { count: agents.filter((a) => !a.legacy).length })}</small></div><button className="primary" disabled={busy || agents.filter((a) => !a.legacy).length >= 16} onClick={() => onAdd(site)}>{t("添加 Agent")}</button></div>
+          <details className="onboarding-details"><summary>{t("高级设置")}</summary><div className="section-stack"><p>{t("站点令牌兼容连接用于旧 Agent，独立实例使用各自的凭据。")}</p><div className="button-group"><button className="secondary" disabled={busy} onClick={() => void mutate(() => api(`/sites/${site}`, "PATCH", { legacyDisabled: !current.legacyDisabled }))}>{current.legacyDisabled ? t("启用站点令牌兼容连接") : t("禁用站点令牌兼容连接")}</button></div></div></details>
         </>
       )}
       {credential && (
@@ -211,7 +181,7 @@ export function AgentsPanel({
           </thead>
           <tbody>
             {agents.map((a) => (
-              <tr key={a.id}>
+              <tr key={a.id} data-agent-id={a.id}>
                 <td>
                   {a.name}
                   <small>{a.id}</small>
@@ -222,7 +192,9 @@ export function AgentsPanel({
                     ? t("必须轮换凭据")
                     : a.disabled
                       ? t("已禁用")
-                      : a.online
+                      : a.pendingVerification
+                        ? a.online ? t("已连接，待验证") : t("待部署")
+                        : a.online
                         ? t("在线")
                         : t("离线")}
                 </td>
@@ -249,6 +221,7 @@ export function AgentsPanel({
                   <div className="table-actions">
                   {!a.legacy && (
                     <>
+                      {a.enrollment && <button className="secondary" disabled={busy} onClick={() => onResume(site, a.id)}>{!a.enrollment.completed ? t("继续部署") : t("查看部署说明")}</button>}
                       <button className="secondary" disabled={busy} onClick={() => { setRenaming(a); setDisplayName(a.name); }}>{t("修改名称")}</button>
                       <button
                         className="secondary"
